@@ -1,7 +1,7 @@
 plugins { id 'fabric-loom' version '1.13.6' }
 version = project.mod_version
 group = 'dev.stylevault'
-base { archivesName = 'stylevault-mc' + project.minecraft_version }
+base { archivesName = 'texturelab-mc' + project.minecraft_version }
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings loom.officialMojangMappings()

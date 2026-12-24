@@ -15,7 +15,17 @@ public final class Thumbs {
     private static int counter, epoch;
 
     /** Null while the picture is still being painted. */
-    public static Identifier get(Style s, int size) { return load(s.id + "@" + size, () -> Preview.render(s, size)); }
+    public static Identifier get(Style s, int size) { return load(s.id + "@" + size, () -> s.slot == Slot.SKY ? round(Preview.render(s, size)) : Preview.render(s, size)); }
+
+    /** Sky pictures fill their tile, so their corners have to follow the glass. */
+    private static Img round(Img i) {
+        double rx = i.w * .1, ry = i.h * .11;
+        for (int y = 0; y < i.h; y++) for (int x = 0; x < i.w; x++) {
+            double a = Math.max(0, 1 - Math.min(x + .5, i.w - x - .5) / rx), b = Math.max(0, 1 - Math.min(y + .5, i.h - y - .5) / ry), d = (1 - Math.hypot(a, b)) * rx + .5;
+            if (d < 1) i.set(x, y, i.get(x, y) & 0xFFFFFF | (int) ((i.get(x, y) >>> 24) * Math.max(0, d)) << 24);
+        }
+        return i;
+    }
 
     private record Spin(DynamicTexture texture, Identifier id, Img[] source, String[] style, long[] drawn) { }
     private static final Map<String, Spin> SPINS = new HashMap<>();
@@ -51,14 +61,16 @@ public final class Thumbs {
 
     public interface Maker { Img make() throws Exception; }
 
-    public static Identifier load(String key, Maker m) {
+    public static Identifier load(String key, Maker m) { return load(key, m, StyleVault.WORKER); }
+
+    static Identifier load(String key, Maker m, java.util.concurrent.Executor on) {
         Identifier id = READY.get(key);
         if (id != null || PENDING.putIfAbsent(key, true) != null) return id;
         int e = epoch;
         CompletableFuture.supplyAsync(() -> {
             try { return m.make(); }
             catch (Exception ex) { StyleVault.LOG.warn("Preview {} failed: {}", key, ex.toString()); return new Img(1, 1); }
-        }, StyleVault.WORKER).thenAcceptAsync(i -> {
+        }, on).thenAcceptAsync(i -> {
             if (e != epoch) return;
             Identifier n = Identifier.fromNamespaceAndPath("stylevault", "thumb/" + counter++);
             Minecraft.getInstance().getTextureManager().register(n, new DynamicTexture(() -> key, i.toNative()));

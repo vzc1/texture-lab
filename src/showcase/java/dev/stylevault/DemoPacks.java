@@ -1,4 +1,5 @@
 package dev.stylevault;
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.zip.*;
@@ -36,6 +37,8 @@ final class DemoPacks {
             Path tmp = dir.resolveSibling("tmp" + i + "-" + ProcessHandle.current().pid());
             try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(tmp))) {
                 Set<String> done = new HashSet<>();
+                String[] more = "block/oak_planks block/birch_planks block/spruce_planks block/bookshelf block/bricks block/diamond_ore block/deepslate_diamond_ore block/iron_ore block/gold_ore block/coal_ore block/redstone_ore block/emerald_ore block/furnace_front block/furnace_side block/furnace_top block/crafting_table_front block/crafting_table_side block/crafting_table_top block/tnt_side block/tnt_top block/oak_log block/oak_log_top block/hay_block_side block/hay_block_top block/glass block/lantern block/torch block/netherrack block/quartz_block_side block/white_wool block/red_wool block/sand block/gravel block/end_stone block/purpur_block block/sea_lantern block/anvil block/anvil_top item/cooked_beef item/bread item/apple item/golden_carrot item/fishing_rod item/diamond item/emerald item/netherite_ingot item/iron_ingot item/gold_ingot item/arrow item/water_bucket item/lava_bucket item/bucket item/flint_and_steel item/elytra item/firework_rocket item/stick item/book item/enchanted_book item/potion item/splash_potion item/trident entity/creeper/creeper entity/zombie/zombie entity/skeleton/skeleton entity/enderman/enderman entity/spider/spider particle/heart particle/critical_hit particle/flame gui/title/minecraft environment/rain environment/snow mob_effect/speed mob_effect/strength".split(" ");
+                for (String t : more) if ((t.hashCode() * 31 + i * 7) % 3 != 0) try { final int fi = i; put(z, "assets/minecraft/textures/" + t + ".png", Generator.tint(Vanilla.image(t), Generator.spot(Arrays.stream(Generator.PALS).filter(q -> q.name().equals(NAMES[fi])).findFirst().orElse(Generator.PALS[0])), Slot.SNOW, t).encode()); } catch (IOException e) { }
                 put(z, "pack.mcmeta", ("{\"pack\":{\"min_format\":75,\"max_format\":75,\"description\":\"Demo pack\"}}").getBytes());
                 for (Slot s : Slot.values()) {
                     Style st = pick(s, all.get(s), NAMES[i], i);

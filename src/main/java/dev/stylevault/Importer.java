@@ -67,15 +67,25 @@ public final class Importer implements AutoCloseable {
             for (Enumeration<? extends ZipEntry> en = zip.entries(); en.hasMoreElements(); ) {
                 ZipEntry e = en.nextElement();
                 if (!e.isDirectory()) raw.put(e.getName().replace('\\', '/'), () -> {
-                    try (InputStream in = zip.getInputStream(e)) {
-                        byte[] b = in.readNBytes(MAX_FILE + 1);
-                        if (b.length > MAX_FILE) throw new IOException("file too large");
-                        return b;
+                    try { return read(zip, e); }
+                    catch (IllegalStateException closed) {
+                        // Minecraft loads some textures late, when a rescan has already closed this pack
+                        try (ZipFile again = new ZipFile(path.toFile())) { return read(again, e); }
                     }
                 });
             }
         }
         index(raw);
+    }
+
+    private static byte[] read(ZipFile z, ZipEntry e) throws IOException {
+        ZipEntry now = z.getEntry(e.getName());
+        if (now == null) throw new IOException(e.getName() + " is gone");
+        try (InputStream in = z.getInputStream(now)) {
+            byte[] b = in.readNBytes(MAX_FILE + 1);
+            if (b.length > MAX_FILE) throw new IOException("file too large");
+            return b;
+        }
     }
 
     @Override public void close() { try { if (zip != null) zip.close(); } catch (IOException ignored) { } }
@@ -149,10 +159,23 @@ public final class Importer implements AutoCloseable {
                 else if (t.startsWith("blocks/")) t = "block/" + t.substring(7);
                 else if (t.startsWith("models/armor/") && t.endsWith("_layer_1")) t = "entity/equipment/humanoid/" + t.substring(13, t.length() - 8);
                 else if (t.startsWith("models/armor/") && t.endsWith("_layer_2")) t = "entity/equipment/humanoid_leggings/" + t.substring(13, t.length() - 8);
-                p = "minecraft/textures/" + RENAMES.getOrDefault(t, t) + ext;
+                p = "minecraft/textures/" + RENAMES.getOrDefault(t, legacy(t)) + ext;
             }
         }
         return p.matches("[a-z0-9_.-]+/[a-z0-9_./-]+") ? p : null;
+    }
+
+    /** Names from before 1.13 that follow a pattern, like planks_oak or wool_colored_silver. */
+    private static String legacy(String t) {
+        if (!t.startsWith("block/") && !t.startsWith("item/")) return t;
+        String r = t.replaceFirst("^block/(planks|leaves|sapling)_(oak|spruce|birch|jungle|acacia|big_oak)$", "block/$2_$1")
+            .replaceFirst("^block/log_(oak|spruce|birch|jungle|acacia|big_oak)(_top)?$", "block/$1_log$2")
+            .replaceFirst("^block/wool_colored_(\\w+)$", "block/$1_wool")
+            .replaceFirst("^block/hardened_clay_stained_(\\w+)$", "block/$1_terracotta")
+            .replaceFirst("^block/glass_(white|orange|magenta|light_blue|yellow|lime|pink|gray|silver|cyan|purple|blue|brown|green|red|black)$", "block/$1_stained_glass")
+            .replaceFirst("^item/(beef|porkchop|chicken|mutton|rabbit)_cooked$", "item/cooked_$1")
+            .replaceFirst("^item/(beef|porkchop|chicken|mutton|rabbit)_raw$", "item/$1");
+        return r.equals(t) ? t : r.replace("/big_oak", "/dark_oak").replace("/silver_", "/light_gray_");
     }
 
     /** Before 1.20.2 the HUD lived on two shared sheets. */
@@ -192,7 +215,7 @@ public final class Importer implements AutoCloseable {
     public List<Style> styles() {
         List<Style> out = new ArrayList<>();
         for (Slot s : Slot.values()) {
-            if (s == Slot.SKY) continue;
+            if (s == Slot.SKY || s == Slot.OTHER) continue;
             // 1.8 containers have no off-hand slot, so they would not line up.
             if (s == Slot.INVENTORY && format < 3) continue;
             try {
@@ -211,7 +234,6 @@ public final class Importer implements AutoCloseable {
         for (String t : s.textures) addTexture("minecraft", t, to);
         if (s.models == null || format < 9) return; // ancient model files rarely load on current versions
         Deque<String> models = new ArrayDeque<>();
-        Set<String> seen = new HashSet<>();
         for (String f : files.keySet()) {
             if (!f.endsWith(".json")) continue;
             String base = f.substring(0, f.length() - 5);
@@ -224,6 +246,53 @@ public final class Importer implements AutoCloseable {
                 } catch (Exception ignored) { }
             }
         }
+        follow(models, to);
+    }
+
+    /** One style per texture (or family, like furnace_front and furnace_top) that has no slot of its own. */
+    public List<Style> others(Set<String> vanilla) {
+        Map<String, Set<String>> families = new TreeMap<>();
+        for (String f : files.keySet()) {
+            String t = null;
+            if (f.startsWith("minecraft/textures/") && f.endsWith(".png")) t = f.substring(19, f.length() - 4);
+            else if (format >= 9 && f.endsWith(".json")) {
+                String b = f.substring(0, f.length() - 5);
+                if (b.startsWith("minecraft/models/")) t = b.substring(17);
+                else if (b.startsWith("minecraft/items/")) t = "item/" + b.substring(16);
+                else if (b.startsWith("minecraft/blockstates/")) t = "block/" + b.substring(22);
+            }
+            if (t != null && vanilla.contains(t) && !Slot.owned(t)) families.computeIfAbsent(family(t), k -> new java.util.TreeSet<>()).add(t);
+        }
+        List<Style> out = new ArrayList<>();
+        families.forEach((fam, parts) -> {
+            Style st = new Style("pack:" + path.getFileName() + ":tex:" + fam, packName, packName, Slot.OTHER, "tex:" + fam, List.copyOf(parts));
+            Deque<String> models = new ArrayDeque<>();
+            for (String t : parts) {
+                addTexture("minecraft", t, st.files);
+                if (format < 9) continue;
+                if (files.containsKey("minecraft/models/" + t + ".json")) models.add("minecraft:" + t);
+                String def = t.startsWith("item/") ? "minecraft/items/" + t.substring(5) + ".json" : t.startsWith("block/") ? "minecraft/blockstates/" + t.substring(6) + ".json" : null;
+                if (def != null && files.containsKey(def)) try {
+                    modelRefs(json(files.get(def).get()), models);
+                    st.files.put(def, files.get(def));
+                } catch (Exception ignored) { }
+            }
+            follow(models, st.files);
+            if (!st.files.isEmpty()) out.add(st);
+        });
+        return out;
+    }
+
+    private static final java.util.regex.Pattern ENDING = java.util.regex.Pattern.compile(
+        "(_(top|bottom|sides?|front|back|end|inner|outer|on|off|lit|open|still|flow|overlay|base|upper|lower|head|foot|tip|frustum|middle|corner|cast|stage|side\\d|stage\\d+|\\d+))+$");
+
+    static String family(String t) {
+        return t.startsWith("block/") || t.startsWith("item/") ? ENDING.matcher(t).replaceFirst("") : t;
+    }
+
+    /** Adds the given models with their parents and textures, as far as the pack has them. */
+    private void follow(Deque<String> models, Map<String, Style.Bytes> to) {
+        Set<String> seen = new HashSet<>();
         while (!models.isEmpty()) {
             String m = models.poll();
             if (!seen.add(m)) continue;

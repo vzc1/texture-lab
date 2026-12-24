@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.stylevault.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ResourceManagerMixin", "SkyRendererMixin", "PlayerMixin", "LevelMixin", "ScreenMixin", "FogMixin"],
+  "client": ["ResourceManagerMixin", "SkyRendererMixin", "PlayerMixin", "LevelMixin", "ScreenMixin", "FogMixin", "OptionsMixin"],
   "injectors": { "defaultRequire": 1 }
 }

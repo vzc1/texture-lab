@@ -113,7 +113,7 @@ public final class Generator {
             || t.contains("armor_half")
             || t.contains("food_full")
             || t.contains("food_half");
-         case SHIELD, OBSIDIAN, CRYING -> true;
+         case SHIELD, OBSIDIAN -> true;
          default -> true;
       };
    }
@@ -213,7 +213,6 @@ public final class Generator {
             }
             break;
          case OBSIDIAN:
-         case CRYING:
          case ANCHOR:
          case GLOWSTONE:
          case DEEPSLATE:

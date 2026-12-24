@@ -44,10 +44,14 @@ public class VaultTest implements FabricClientGameTest {
             put(z, a + "models/armor/diamond_layer_1.png", solid(64, 32, 0xFF8844CC));
             Img w = new Img(512, 512); w.rect(0, 0, 364, 44, 0xFF00AAFF);
             put(z, a + "gui/widgets.png", w.encode());
+            put(z, a + "blocks/planks_oak.png", solid(16, 16, 0xFF123456));
+            put(z, a + "blocks/not_in_the_game.png", solid(16, 16, 0xFF123456));
         }
         try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(d.resolve("Tinted Full.zip")))) {
             put(z, "pack.mcmeta", s("{\"pack\":{\"min_format\":75,\"max_format\":75,\"description\":\"x\"}}"));
-            for (Slot sl : Slot.values()) for (String t : sl.textures) {
+            java.util.List<String> all = new java.util.ArrayList<>(java.util.List.of("block/oak_planks", "block/furnace_front", "block/furnace_top", "block/furnace_side", "block/diamond_ore", "item/cooked_beef", "item/fishing_rod", "entity/creeper/creeper", "particle/heart", "gui/title/minecraft"));
+            for (Slot sl : Slot.values()) all.addAll(sl.textures);
+            for (String t : all) {
                 Img i;
                 try { i = VANILLA.apply(t); } catch (RuntimeException e) { continue; }
                 for (int k = 0; k < i.px.length; k++) i.px[k] = Img.mul(i.px[k], 0xFFFF70C0);
@@ -78,7 +82,11 @@ public class VaultTest implements FabricClientGameTest {
         check(java.util.concurrent.CompletableFuture.supplyAsync(() -> Library.await().count()).join() == 0, "no built-in styles without packs");
         java.util.concurrent.CompletableFuture.runAsync(() -> { try { makePacks(); } catch (IOException e) { throw new RuntimeException(e); } }).join();
         Library.scan().join();
-        for (Slot sl : Slot.values()) check(!Library.now().bySlot().get(sl).isEmpty(), "packs give a style for " + sl);
+        for (Slot sl : Slot.values()) if (sl != Slot.OTHER) check(!Library.now().bySlot().get(sl).isEmpty(), "packs give a style for " + sl);
+        java.util.List<String> keys = Library.now().others().stream().map(Library.Group::key).toList();
+        check(keys.containsAll(java.util.List.of("tex:block/oak_planks", "tex:block/furnace", "tex:block/diamond_ore", "tex:item/cooked_beef", "tex:entity/creeper/creeper", "tex:particle/heart")), "textures without a category are listed: " + keys);
+        check(keys.stream().noneMatch(k -> k.contains("obsidian") || k.contains("not_in_the_game") || k.contains("sword")), "no doubles or unknown files in the list");
+        check(Library.now().others().stream().filter(o -> o.key().equals("tex:block/oak_planks")).findFirst().get().styles().size() == 2, "old planks_oak name is understood");
         // every style of every slot must decode and preview
         long t0 = System.currentTimeMillis();
         int n = java.util.concurrent.CompletableFuture.supplyAsync(() -> Library.await().byId().values().parallelStream().mapToInt(s -> {
@@ -109,13 +117,12 @@ public class VaultTest implements FabricClientGameTest {
             c.takeScreenshot("01-before");
             c.getInput().pressKey(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT);
             c.waitForScreen(VaultScreen.class);
+            c.runOnClient(m -> { for (String snd : new String[]{"click", "pick", "tab", "hover", "on", "off"}) { var e = m.getSoundManager().getSoundEvent(Identifier.fromNamespaceAndPath("stylevault", snd)); check(e != null && e.getWeight() > 0, "sound " + snd); } });
             page(c, "02-crystal", s -> { });
             // real mouse click on the second cell (Lavender), then a new zip must show up without pressing anything
-            c.getInput().setCursorPos(260, 100);
-            c.waitTick();
-            c.getInput().pressMouse(org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
-            c.waitTick();
+            click(c, "c:pack:Tinted Full.zip:CRYSTAL");
             c.runOnClient(m -> check("pack:Tinted Full.zip:CRYSTAL".equals(Config.get().selected.get("CRYSTAL")), "clicking a cell selects it, got " + Config.get().selected));
+            walk(c);
             { Path rp = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("resourcepacks"); Files.copy(rp.resolve("Old_1.8_PvP.zip"), rp.resolve("Late Download.zip")); };
             for (int i = 0; i < 90; i++) { Thread.sleep(20); c.waitTick(); }
             c.runOnClient(m -> check(Library.now().packs().size() == 4, "new zip detected on its own"));
@@ -139,6 +146,30 @@ public class VaultTest implements FabricClientGameTest {
                 StyleVault.choose(Slot.SKY, find(Slot.SKY, "Modern Test"));
                 Config.get().cape = "Galaxy"; Config.get().head = "Halo"; Config.get().aura = "Sparkles"; Config.get().clearBackground = true;
             });
+            page(c, "03-settings", VaultScreen::showSettings);
+            page(c, "03-other", s -> s.showOther(null));
+            c.runOnClient(m -> { for (String k : new String[]{"tex:block/oak_planks", "tex:item/fishing_rod"}) StyleVault.choose(k, Library.await().others().stream().filter(o -> o.key().equals(k)).flatMap(o -> o.styles().stream()).filter(x -> x.name.equals(k.contains("oak") ? "Old 1.8 PvP" : "Tinted Full")).findFirst().orElseThrow()); });
+            page(c, "03-other-open", s -> s.showOther("tex:block/oak_planks"));
+            c.runOnClient(m -> {
+                java.util.List<String> bad = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+                var list = Cosmetics.capes().entrySet().stream().filter(e -> e.getKey().startsWith("mc:")).toList();
+                list.parallelStream().forEach(e -> { try { Img i = e.getValue().make(); if (i.w < 64 || i.w != i.h * 2 || java.util.Arrays.stream(i.cropRef(64, 32, 1, 1, 10, 16).px).allMatch(p -> p >>> 24 == 0)) bad.add(e.getKey() + " " + i.w + "x" + i.h); } catch (Exception x) { bad.add(e.getKey() + " " + x); } });
+                int[] dg = {0};
+                Cosmetics.capes().forEach((cn, mk) -> { if (cn.startsWith("dg:")) try { Img i = mk.make(); if (i.w == 64 && i.h == 32 && i.get(5, 8) >>> 24 == 255) dg[0]++; } catch (Exception x) { bad.add(cn + " " + x); } });
+                check(Collection.PEARLS.slots.equals(java.util.List.of(Slot.PEARLS)) && Collection.GLOWSTONE.slots.equals(java.util.List.of(Slot.GLOWSTONE)), "pearls and glowstone have their own page");
+                java.util.Set<Slot> paged = java.util.EnumSet.noneOf(Slot.class);
+                for (Collection k : Collection.values()) for (Slot sl : k.slots) check(paged.add(sl), sl + " is on one page only");
+                check(paged.size() == Slot.values().length, "every section is on a page");
+                Style po = find(Slot.POTIONS, "Tinted Full"), sp = find(Slot.SPEARS, "Tinted Full");
+                check(po != null && po.id.equals("pack:Tinted Full.zip:POTIONS") && sp != null, "potions and spears have styles, got " + po + " " + sp);
+                check(Library.now().others().stream().noneMatch(q -> q.key().contains("potion") && q.key().startsWith("tex:item/")), "potions are not listed twice");
+                Library.now().packs().forEach(Importer::close);
+                Style late = Library.now().bySlot().get(Slot.CRYSTAL).get(0);
+                try { check(late.image(late.slot.textures.get(0)).w > 0, "a closed pack can still be read"); } catch (Exception x) { throw new AssertionError("closed pack: " + x); }
+                check(dg[0] == 19, "drawn Dungeons capes load: " + dg[0]);
+                check(Cosmetics.groups(Cosmetics.capes().keySet()).values().stream().mapToInt(java.util.List::size).sum() == Cosmetics.capes().size(), "every cape is in exactly one group");
+                check(list.size() == 49 && bad.isEmpty(), "official capes load: " + list.size() + ", bad: " + bad);
+            });
             page(c, "04-cosmetics-capes", s -> s.showCosmetics(0));
             page(c, "04-cosmetics-head", s -> { Config.get().head = "Crown"; s.showCosmetics(1); });
             c.setScreen(() -> null);
@@ -156,6 +187,7 @@ public class VaultTest implements FabricClientGameTest {
                 check(find(Slot.GAPS, "Old 1.8 PvP").image("item/golden_apple").get(1, 1) == 0xFFABCDEF, "old gapple renamed");
                 check(Sky.active(), "sky active");
                 check(!StyleVault.dirty(), "selection applied");
+                check(pixel("minecraft:textures/block/oak_planks.png") == 0xFF123456, "picked planks are used by the game");
                 m.player.getInventory().setSelectedSlot(1);
                 m.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             });
@@ -169,5 +201,63 @@ public class VaultTest implements FabricClientGameTest {
             c.takeScreenshot("08-inventory");
             c.setScreen(() -> null);
         }
+    }
+
+    /** Clicks the middle of the n-th thing on screen whose name starts like this. */
+    private static void click(net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext c, String id, int n, int button) {
+        c.waitTick();
+        double[] p = c.computeOnClient(m -> { int[] q = ((VaultScreen) m.screen).spot(id, n); double k = m.getWindow().getGuiScale(); return new double[]{q[0] * k, q[1] * k}; });
+        c.getInput().setCursorPos(p[0], p[1]);
+        c.waitTick();
+        c.getInput().pressMouse(button);
+        c.waitTick();
+    }
+    private static void click(net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext c, String id) { click(c, id, 0, 0); }
+
+    /** Goes through the new pages with the mouse only. */
+    private static void walk(net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext c) {
+        var before = c.computeOnClient(m -> new java.util.LinkedHashMap<>(Config.get().selected));
+        c.runOnClient(m -> Config.get().selected.clear());
+        click(c, "r:More textures");
+        click(c, "c:tex:");
+        click(c, "b:< All textures");
+        c.runOnClient(m -> check(Config.get().selected.isEmpty(), "opening a texture and going back picks nothing"));
+        click(c, "c:tex:");
+        click(c, "c:", 1, 0);   // first pack after Vanilla
+        var mix = c.computeOnClient(m -> new java.util.LinkedHashMap<>(Config.get().selected));
+        c.runOnClient(m -> check(mix.size() == 1 && mix.keySet().iterator().next().startsWith("tex:"), "a texture without a category can be picked with the mouse, got " + mix));
+        click(c, "c:", 1, 1);   // right click zooms
+        c.takeScreenshot("w1-zoom");
+        click(c, "b:Presets");  // anywhere closes the zoom
+        c.waitTick();
+        click(c, "b:Presets");
+        click(c, "f:Name");
+        c.getInput().typeChars("Mix");
+        c.waitTick();
+        click(c, "b:Save current");
+        c.runOnClient(m -> check(mix.equals(Config.get().presets.get("Mix")), "preset saved, got " + Config.get().presets));
+        click(c, "p:");         // outside the window closes it
+        click(c, "b:Presets");
+        c.takeScreenshot("w2-presets");
+        click(c, "p:");
+        click(c, "b:Reset");
+        c.runOnClient(m -> check(Config.get().selected.isEmpty(), "Reset clears everything"));
+        click(c, "b:Presets");
+        click(c, "b:LoadMix");
+        c.runOnClient(m -> check(mix.equals(Config.get().selected), "preset loaded, got " + Config.get().selected));
+        click(c, "b:Random");
+        c.runOnClient(m -> check(Config.get().selected.size() > 10, "Random picks from every page"));
+        click(c, "l:Settings");
+        click(c, "s:Menu sounds");
+        c.runOnClient(m -> check(!Config.get().sounds, "menu sounds can be turned off"));
+        click(c, "s:Menu sounds");
+        c.runOnClient(m -> { check(Config.get().sounds, "and on again"); Config.get().presets.remove("Mix"); Config.get().selected = before; Config.get().save(); });
+        click(c, "l:Themes");
+        click(c, "t:3");
+        c.runOnClient(m -> check(Config.get().theme == 3, "a theme can be picked"));
+        click(c, "t:0");
+        click(c, "l:Preview");
+        click(c, "l:Packs");
+        click(c, "r:Crystal");
     }
 }

@@ -8,7 +8,6 @@ import java.util.regex.Pattern;
 public enum Slot {
     CRYSTAL("Crystal", Kind.CRYSTAL, "entity/end_crystal/end_crystal|item/end_crystal|entity/end_crystal/end_crystal_beam", ""),
     OBSIDIAN("Obsidian", Kind.BLOCK, "block/obsidian", "block/obsidian"),
-    CRYING("Crying obsidian", Kind.BLOCK, "block/crying_obsidian", "block/crying_obsidian"),
     ANCHOR("Anchors", Kind.BLOCK, "block/respawn_anchor_side4|block/respawn_anchor_top|block/respawn_anchor_top_off|block/respawn_anchor_bottom|block/respawn_anchor_side0|block/respawn_anchor_side1|block/respawn_anchor_side2|block/respawn_anchor_side3", "block/respawn_anchor(_\\d)?"),
     GLOWSTONE("Glowstone", Kind.BLOCK, "block/glowstone", "block/glowstone"),
     ARMOR_NETHERITE("Netherite armor", Kind.ARMOR, armor("netherite"), "item/netherite_(helmet|chestplate|leggings|boots)"),
@@ -21,6 +20,7 @@ public enum Slot {
     BOWS("Bows & crossbows", Kind.ITEM, "item/bow|item/bow_pulling_0|item/bow_pulling_1|item/bow_pulling_2|item/crossbow_standby|item/crossbow_pulling_0|item/crossbow_pulling_1|item/crossbow_pulling_2|item/crossbow_arrow|item/crossbow_firework", "item/(bow|crossbow)(_.*)?"),
     GAPS("Golden apples", Kind.ITEM, "item/golden_apple", "item/(enchanted_)?golden_apple"),
     PEARLS("Pearls", Kind.ITEM, "item/ender_pearl", "item/ender_pearl"),
+    POTIONS("Potions", Kind.POTION, "item/potion|item/splash_potion|item/lingering_potion|item/potion_overlay", "item/(splash_|lingering_)?potion"),
     XP("XP bottles", Kind.ITEM, "item/experience_bottle|entity/experience_orb", "item/experience_bottle"),
     TOTEM("Totem", Kind.ITEM, "item/totem_of_undying", "item/totem_of_undying"),
     HOTBAR("Hotbar", Kind.HOTBAR, "gui/sprites/hud/hotbar|gui/sprites/hud/hotbar_selection|gui/sprites/hud/hotbar_offhand_left|gui/sprites/hud/hotbar_offhand_right|gui/sprites/hud/experience_bar_background|gui/sprites/hud/experience_bar_progress", ""),
@@ -36,9 +36,11 @@ public enum Slot {
     GRASS("Grass", Kind.GRASS, "block/grass_block_top|block/grass_block_side|block/grass_block_side_overlay|colormap/grass|block/dirt", "block/(grass_block|dirt)"),
     SHIELD("Shield", Kind.SHIELD, "entity/shield_base_nopattern|entity/shield_base", "item/shield(_blocking)?"),
     MACE("Mace", Kind.ITEM, "item/mace", "item/mace.*"),
-    COBWEB("Cobwebs", Kind.ITEM, "block/cobweb", "block/cobweb|item/cobweb");
+    COBWEB("Cobwebs", Kind.ITEM, "block/cobweb", "block/cobweb|item/cobweb"),
+    /** Every texture no other slot covers; styles here belong to a {@link Library.Group}. */
+    OTHER("More textures", Kind.TEXTURE, "", "");
 
-    public enum Kind { CRYSTAL, BLOCK, GRASS, ITEM, ARMOR, HOTBAR, HEARTS, CROSSHAIR, INVENTORY, FIRE, SHIELD, SKY }
+    public enum Kind { CRYSTAL, BLOCK, GRASS, ITEM, POTION, ARMOR, HOTBAR, HEARTS, CROSSHAIR, INVENTORY, FIRE, SHIELD, SKY, TEXTURE }
 
     public final String label;
     public final Kind kind;
@@ -54,6 +56,12 @@ public enum Slot {
         for (String s : textures.split("\\|")) if (!s.isEmpty()) l.add(s);
         this.textures = List.copyOf(l);
         this.models = models.isEmpty() ? null : Pattern.compile(models);
+    }
+
+    /** True when a texture ("block/obsidian") already has its own page. */
+    static boolean owned(String t) {
+        for (Slot s : values()) if (s.textures.contains(t) || s.models != null && s.models.matcher(t).matches()) return true;
+        return false;
     }
 
     private static String tool(String n) {

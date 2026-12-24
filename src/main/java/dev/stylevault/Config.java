@@ -16,10 +16,20 @@ public final class Config {
     private static Config instance;
 
     /** Slot name to style id. */
+    /** Picks from versions that sorted some textures differently. */
+    private static void moved(Map<String, String> m) {
+        m.remove("CRYING");
+        for (String t : new String[]{"tex:item/potion", "tex:item/splash_potion", "tex:item/lingering_potion", "tex:item/potion_overlay"}) {
+            String id = m.remove(t);
+            if (id != null) m.putIfAbsent("POTIONS", id.replace(":" + t, ":POTIONS"));
+        }
+    }
+
     public Map<String, String> selected = new LinkedHashMap<>();
     public Set<String> favorites = new LinkedHashSet<>();
     public Map<String, Map<String, String>> presets = new LinkedHashMap<>();
     public int theme = 0;
+    public boolean sounds = true;
     public boolean clearBackground, rotateSky, dimSky;
     /** -1 follows the server. */
     public int time = -1;
@@ -45,6 +55,8 @@ public final class Config {
             if (instance.presets == null) instance.presets = new LinkedHashMap<>();
             // styles that shipped with 1.0.0 are gone
             instance.selected.values().removeIf(v -> v.startsWith("gen:"));
+            moved(instance.selected);
+            instance.presets.values().forEach(Config::moved);
             instance.favorites.removeIf(v -> v.startsWith("gen:"));
             instance.presets.values().forEach(p -> p.values().removeIf(v -> v.startsWith("gen:")));
         }

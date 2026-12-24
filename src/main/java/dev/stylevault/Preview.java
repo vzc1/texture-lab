@@ -28,6 +28,28 @@ public final class Preview {
                 cube(o, top, side, side, n * .5, n * .5, n * .82);
             }
             case CRYSTAL -> crystal(s.image(first), o, STILL);
+            case TEXTURE -> {
+                String t = s.parts.get(0);
+                for (String end : new String[]{"_front", "_side", "_top", ""}) for (String p : s.parts) if (p.endsWith(end) && (!end.isEmpty() || p.equals(s.key.substring(4)))) t = p;
+                Img i = (s.files.isEmpty() || s.has(t) ? s.image(t) : main(s)).frame();
+                boolean solid = t.startsWith("block/") && i.w == i.h;
+                for (int k = 0; solid && k < i.px.length; k++) solid = i.px[k] >>> 24 == 255;
+                if (solid) {
+                    String top = s.key.substring(4) + "_top";
+                    cube(o, s.parts.contains(top) ? s.image(top).frame() : i, i, i, n * .5, n * .5, n * .82);
+                } else {
+                    double m = Math.max(i.w, i.h), w = n * .8 * i.w / m, h = n * .8 * i.h / m;
+                    o.draw(i, (n - w) / 2, (n - h) / 2, w, h);
+                }
+            }
+            case POTION -> {
+                // the liquid is a grey picture the game tints, with the bottle on top
+                String t = "item/potion";
+                for (String p : new String[]{"item/lingering_potion", "item/splash_potion", "item/potion"}) if (s.has(p)) t = p;
+                double k = n * .8, at = n * .1;
+                o.draw(tint(s.image("item/potion_overlay").frame(), 0xFFF0468C), at, at, k, k);
+                o.draw(s.image(t).frame(), at, at, k, k);
+            }
             case ITEM, FIRE -> {
                 Img t = main(s).frame();
                 double k = slot.kind == Slot.Kind.FIRE ? .9 : .8, m = Math.max(t.w, t.h);
@@ -129,9 +151,9 @@ public final class Preview {
 
     /** First texture the style really changes, so a pack that only has a diamond sword still shows it. */
     private static Img main(Style s) throws IOException {
-        for (String t : s.slot.textures) if (s.has(t)) return s.image(t);
+        for (String t : s.parts) if (s.has(t)) return s.image(t);
         for (String k : s.files.keySet()) if (k.endsWith(".png")) return Img.decode(s.files.get(k).get());
-        return s.image(s.slot.textures.get(0));
+        return s.image(s.parts.get(0));
     }
 
     private static Img tint(Img i, int c) {

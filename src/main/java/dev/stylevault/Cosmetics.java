@@ -3,10 +3,22 @@ package dev.stylevault;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.awt.Color;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
@@ -57,11 +69,70 @@ public final class Cosmetics {
             cape("Ocean", (u, v) -> v < .4 + .05 * Math.sin(u * 12) ? 0xFFBDE8FF : Img.lerp(0xFF2E8BE6, 0xFF06153D, (v - .4) * 1.7 + .12 * Math.sin(u * 9 + v * 30)));
             cape("Blank", (u, v) -> v < .08 || v > .92 || u < .1 || u > .9 ? 0xFFFFFFFF : 0xFF9C9CA6);
         }
-        Map<String, Thumbs.Maker> all = new LinkedHashMap<>(CAPES);
+        Map<String, Thumbs.Maker> all = new LinkedHashMap<>();
+        official().values().forEach(m -> m.forEach((n, hash) -> all.put(n, () -> download(hash))));
+        for (String n : DUNGEONS) all.put("dg:" + n, () -> { try (var in = Cosmetics.class.getResourceAsStream("/assets/stylevault/capes/" + n.toLowerCase(java.util.Locale.ROOT).replace(' ', '_') + ".png")) { return Img.decode(in.readAllBytes()); } });
+        all.putAll(CAPES);
         if (Files.isDirectory(Config.capes())) try (Stream<Path> s = Files.list(Config.capes())) {
             s.filter(p -> p.toString().toLowerCase().endsWith(".png")).sorted().forEach(p -> all.put(p.getFileName().toString().replaceAll("(?i)\\.png$", ""), () -> Img.decode(Files.readAllBytes(p))));
         } catch (Exception ignored) { }
         return all;
+    }
+
+    /** Cape names by heading, in the order the menu shows them. */
+    public static Map<String, List<String>> groups(java.util.Collection<String> all) {
+        Map<String, List<String>> g = new LinkedHashMap<>();
+        List<String> rest = new ArrayList<>(all);
+        official().forEach((k, m) -> { List<String> l = new ArrayList<>(m.keySet()); g.put(k, l); rest.removeAll(l);
+            if (k.equals("Dungeons")) { List<String> d = DUNGEONS.stream().map(n -> "dg:" + n).toList(); g.put("Dungeons, redrawn", d); rest.removeAll(d); }
+        });
+        List<String> own = new ArrayList<>(rest);
+        own.removeAll(CAPES.keySet());
+        rest.removeAll(own);
+        if (!own.isEmpty()) g.put("Yours", own);
+        g.put("Texture Lab", rest);
+        return g;
+    }
+
+    /** Capes that only exist inside the first Minecraft Dungeons. These are my own drawings of the same ideas, not the game's files. */
+    private static final List<String> DUNGEONS = List.of("Sinister", "Phantom", "Birthday", "Downpour", "Prism", "Cloudy Climb", "Iceologer", "Glow", "Luminous Night", "Amethyst",
+        "Gift Wrap", "Cow Crusader", "Turtle Shell", "Fauna Faire", "Ominous", "Hammer", "Iron Golem", "Mystery", "Red Royal");
+
+    /** Official capes are stored as "mc:Migrator", so they never clash with a file of yours. */
+    public static String label(String cape) { return cape.isEmpty() ? "None" : cape.startsWith("mc:") || cape.startsWith("dg:") ? cape.substring(3) : cape; }
+
+    private static final Map<String, Map<String, String>> OFFICIAL = new LinkedHashMap<>();
+    /** Set while Mojang's skin server can't be reached. */
+    public static volatile boolean offline;
+    static final ExecutorService NET = Executors.newFixedThreadPool(4, r -> { Thread t = new Thread(r, "StyleVault capes"); t.setDaemon(true); return t; });
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+
+    private static synchronized Map<String, Map<String, String>> official() {
+        if (OFFICIAL.isEmpty()) try (var in = Cosmetics.class.getResourceAsStream("/assets/stylevault/capes.txt")) {
+            Map<String, String> g = null;
+            for (String l : new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList()) {
+                if (l.startsWith("[")) OFFICIAL.put(l.substring(1, l.length() - 1), g = new LinkedHashMap<>());
+                else if (g != null && l.contains("|")) g.put("mc:" + l.substring(0, l.indexOf('|')), l.substring(l.indexOf('|') + 1));
+            }
+        } catch (Exception e) { StyleVault.LOG.warn("Cape list: {}", e.toString()); }
+        return OFFICIAL;
+    }
+
+    /** The mod ships no Mojang art: a cape comes from Mojang's own skin server once and is kept on disk after that. */
+    private static Img download(String hash) throws Exception {
+        Path f = Config.dir().resolve("cache").resolve("capes").resolve(hash + ".png");
+        if (Files.isRegularFile(f)) try { return Img.decode(Files.readAllBytes(f)); } catch (Exception broken) { Files.deleteIfExists(f); }
+        try {
+            var r = HTTP.send(HttpRequest.newBuilder(URI.create("https://textures.minecraft.net/texture/" + hash)).timeout(Duration.ofSeconds(15)).build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (r.statusCode() != 200) throw new java.io.IOException("HTTP " + r.statusCode());
+            Img i = Img.decode(r.body());
+            Files.createDirectories(f.getParent());
+            Path tmp = Files.createTempFile(f.getParent(), "cape", ".tmp");
+            Files.write(tmp, r.body());
+            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+            offline = false;
+            return i;
+        } catch (Exception e) { offline = true; throw e; }
     }
 
     private interface Uv { int at(double u, double v); }
@@ -80,19 +151,28 @@ public final class Cosmetics {
 
     private static Identifier cape() {
         String want = Config.get().cape;
-        if (!want.equals(loadedCape)) {
-            loadedCape = want;
-            Identifier old = capeId;
-            capeId = null;
-            if (old != null) Minecraft.getInstance().getTextureManager().release(old);
-            Thumbs.Maker m = capes().get(want);
-            if (m != null) try {
-                Identifier id = Identifier.fromNamespaceAndPath("stylevault", "cape/" + Integer.toHexString(want.hashCode()));
-                Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "StyleVault cape", m.make().toNative()));
-                capeId = id;
-            } catch (Exception e) { StyleVault.LOG.warn("Cape {} failed: {}", want, e.toString()); }
-        }
+        long now = net.minecraft.util.Util.getMillis();
+        if (want.equals(loadedCape) && (retryAt == 0 || now < retryAt)) return capeId;
+        loadedCape = want;
+        retryAt = 0;
+        Thumbs.Maker m = capes().get(want);
+        if (m == null) { wear(null, null); return null; }
+        CompletableFuture.supplyAsync(() -> { try { return m.make(); } catch (Exception e) { StyleVault.LOG.warn("Cape {} failed: {}", want, e.toString()); return null; } }, NET)
+            .thenAcceptAsync(i -> {
+                if (!want.equals(loadedCape)) return;
+                wear(want, i);
+                if (i == null) retryAt = net.minecraft.util.Util.getMillis() + 30000;
+            }, Minecraft.getInstance());
         return capeId;
+    }
+
+    private static long retryAt;
+
+    private static void wear(String name, Img i) {
+        Identifier old = capeId;
+        capeId = i == null ? null : Identifier.fromNamespaceAndPath("stylevault", "cape/" + Integer.toHexString(name.hashCode()));
+        if (old != null && !old.equals(capeId)) Minecraft.getInstance().getTextureManager().release(old);
+        if (i != null) Minecraft.getInstance().getTextureManager().register(capeId, new DynamicTexture(() -> "StyleVault cape", i.toNative()));
     }
 
     public static PlayerSkin skin(PlayerSkin s) {

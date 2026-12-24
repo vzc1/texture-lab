@@ -7,7 +7,7 @@ import net.minecraft.world.InteractionHand;
 
 final class Shots {
     static final Map<String, String> HERO = new LinkedHashMap<>();
-    static { String[] h = {"CRYSTAL","Ice","OBSIDIAN CRYING","Lavender","ANCHOR","Blossom","GLOWSTONE","Gold","ARMOR_NETHERITE","Galaxy","ARMOR_DIAMOND","Aqua","SWORDS","Fire & Ice","AXES PICKAXES SHOVELS SPEARS BOWS","Aurora","GAPS","Blossom","PEARLS XP","Rainbow","TOTEM","Ice","HOTBAR INVENTORY","Lavender","HEARTS","Blossom","CROSSHAIR","Ice","FIRE SOUL_FIRE","Galaxy","SKY","Aurora","GRASS","Lavender","DEEPSLATE STONE","Midnight","SNOW","Ice","SHIELD","Galaxy","MACE","Ember","COBWEB","Ice"};
+    static { String[] h = {"CRYSTAL","Ice","OBSIDIAN","Lavender","ANCHOR","Blossom","GLOWSTONE","Gold","ARMOR_NETHERITE","Galaxy","ARMOR_DIAMOND","Aqua","SWORDS","Fire & Ice","AXES PICKAXES SHOVELS SPEARS BOWS","Aurora","GAPS","Blossom","PEARLS XP","Rainbow","TOTEM","Ice","HOTBAR INVENTORY","Lavender","HEARTS","Blossom","CROSSHAIR","Ice","FIRE SOUL_FIRE","Galaxy","SKY","Aurora","GRASS","Lavender","DEEPSLATE STONE","Midnight","SNOW","Ice","SHIELD","Galaxy","MACE","Ember","COBWEB","Ice"};
         for (int i = 0; i < h.length; i += 2) HERO.put(h[i], h[i + 1]); }
     static final String[] TEN = {"Lavender","Ember","Ice","Toxic","Blossom","Galaxy","Gold","Rainbow"};
 
@@ -85,7 +85,7 @@ final class Shots {
         path(s, p(0, 320, 215), pc(.6, Slot.CRYSTAL, "Ice", 0), p(1.5, 66, side(4), 1), pc(2.3, Slot.SWORDS, "Fire & Ice", 1), p(3.2, 66, side(3), 1), pc(4.0, Slot.ARMOR_NETHERITE, "Galaxy", 1), p(4.9, 66, side(10), 1), pc(5.7, Slot.SKY, "Aurora", 2), p(6.9, 550, 344, 0), p(8, 550, 344));
         s = shot("08-result", 4.2, HERO); third(s, 0, 150, 32, 6, 0);
 
-        for (int i = 0; i < 8; i++) { s = shot("10-crystal" + i, 1.05, with("CRYSTAL ANCHOR OBSIDIAN", TEN[i])); s.look.keySet().removeAll(List.of("CRYSTAL", "OBSIDIAN CRYING", "ANCHOR")); s.look.put("SKY", i % 2 == 0 ? "Midnight" : "Lavender"); orbit(s, i, .5, -57.4, -8.5, 5.2, 0, 16, .9); }
+        for (int i = 0; i < 8; i++) { s = shot("10-crystal" + i, 1.05, with("CRYSTAL ANCHOR OBSIDIAN", TEN[i])); s.look.keySet().removeAll(List.of("CRYSTAL", "OBSIDIAN", "ANCHOR")); s.look.put("SKY", i % 2 == 0 ? "Midnight" : "Lavender"); orbit(s, i, .5, -57.4, -8.5, 5.2, 0, 16, .9); }
         String[] sw = {"Rainbow","Crimson","Lavender","Emerald","Sunset","Ice","Gold","Fire & Ice"};
         for (int i = 0; i < 8; i++) { s = shot("11-sword" + i, 1.05, with("SWORDS", sw[i])); s.look.put("SKY", new String[]{"Ocean","Sunset"}[i / 4]); hero(s, i); }
         String[] ar = {"Blossom","Ocean","Gold","Galaxy","Mint","Crimson","Snowfall","Aurora"};
@@ -115,9 +115,14 @@ final class Shots {
         String[][] co = {{"Galaxy","Halo","Sparkles"},{"Sunset","Crown","Cherry"},{"Bolt","Devil Horns","Flames"}};
         for (int i = 0; i < 3; i++) { String[] c = co[i]; s = shot("18-wear" + i, 2.05, HERO); third(s, 0, i % 2 == 0 ? -40 : 220, 40, 8, 0); Runnable o = s.setup; s.settle = 60; s.setup = () -> { o.run(); Config.get().cape = c[0]; Config.get().head = c[1]; Config.get().aura = c[2]; Config.get().rainbow = c[2].equals("Sparkles"); }; }
 
+        ui("u1", v -> v.show(Collection.CRYSTAL)); ui("u2", v -> v.show(Collection.TOOLS)); ui("u3", v -> v.showOther(null)); ui("u4", v -> v.showOther("tex:block/oak_planks")); ui("u5", VaultScreen::showSettings); ui("u6", v -> v.showCosmetics(0)); ui("u7", v -> v.showCosmetics(1)); ui("u8", v -> v.show(Collection.SKY));
         s = shot("19-before", 8.2, Map.of()); orbit(s, 0, .5, -57.5, .5, 15, -30, 10, 3.6);
         s = shot("20-after", 8.2, HERO); orbit(s, 0, .5, -57.5, .5, 15, -30, 10, 3.6);
         s = shot("21-end", 8.2, HERO); orbit(s, 0, .5, -55, .5, 20, 100, 6, 1.5);
+    }
+    static void ui(String n, java.util.function.Consumer<VaultScreen> f) {
+        Shot s = shot(n, .1, HERO); first2(s); s.settle = 60;
+        s.setup = () -> { VaultScreen v = new VaultScreen(); mc().setScreen(v); f.accept(v); mouse(800, 420); };
     }
     static void first2(Shot s) { s.cam = t -> pose(.5, -60, .5, 205, 3); }
     static double bx(int i) { String[] n = {"PACKSMC", "ADD PACKS", "PRESETS", "RANDOM", "RESET"}; double x = 10; for (int k = 0; k < i; k++) x += mc().font.width(n[k]) + 17; return x + 20; }

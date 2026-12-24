@@ -18,7 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class StyleVault implements ClientModInitializer {
-    public static final Logger LOG = LoggerFactory.getLogger("StyleVault");
+    public static final Logger LOG = LoggerFactory.getLogger("Texture Lab");
     private static final ExecutorService POOL = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "StyleVault painter");
         t.setDaemon(true);
@@ -64,10 +64,12 @@ public final class StyleVault implements ClientModInitializer {
         if (dirty()) Minecraft.getInstance().reloadResourcePacks();
     }
 
-    public static void choose(Slot s, Style st) {
+    public static void choose(Slot s, Style st) { choose(s.name(), st); }
+
+    public static void choose(String key, Style st) {
         Config c = Config.get();
-        if (st == null) c.selected.remove(s.name()); else c.selected.put(s.name(), st.id);
-        if (s == Slot.SKY) Sky.select(st);
+        if (st == null) c.selected.remove(key); else c.selected.put(key, st.id);
+        if (key.equals("SKY")) Sky.select(st);
         c.save();
     }
 }
