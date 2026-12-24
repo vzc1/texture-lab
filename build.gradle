@@ -1,0 +1,28 @@
+plugins { id 'fabric-loom' version '1.13.6' }
+version = project.mod_version
+group = 'dev.stylevault'
+base { archivesName = 'stylevault-mc' + project.minecraft_version }
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
+tasks.withType(JavaCompile).configureEach { it.options.release = 21; it.options.encoding = 'UTF-8' }
+fabricApi { configureTests { createSourceSet = true; modId = 'stylevault-test'; enableGameTests = false; enableClientGameTests = true; eula = true } }
+
+// Films the showcase video; not part of the released jar.
+sourceSets { showcase { compileClasspath += main.compileClasspath + main.output; runtimeClasspath += main.runtimeClasspath + main.output } }
+loom {
+    mods { stylevault { sourceSet sourceSets.main }
+        'stylevault-showcase' { sourceSet sourceSets.showcase } }
+    runs { showcase { client(); source sourceSets.showcase; ideConfigGenerated false
+        runDir 'build/run/' + (project.findProperty('scdir') ?: 'showcase')
+        programArgs '--width', '1920', '--height', '1080', '--username', 'Player'
+        vmArgs '-Xmx3G', '-Dsc.out=' + (project.findProperty('scout') ?: ''), '-Dsc.shots=' + (project.findProperty('shots') ?: ''), '-Dsc.fps=' + (project.findProperty('scfps') ?: '60') } }
+}

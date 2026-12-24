@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "stylevault",
+  "version": "${version}",
+  "name": "StyleVault",
+  "description": "Mix textures from all your packs in-game: pick a crystal, sword, sky, armor, fire... one by one. Press Right Shift.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.stylevault.StyleVault"] },
+  "mixins": ["stylevault.mixins.json"],
+  "depends": { "fabricloader": ">=0.17.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}
