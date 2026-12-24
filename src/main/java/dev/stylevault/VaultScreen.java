@@ -58,7 +58,21 @@ public final class VaultScreen extends Screen {
     private int[] dragging;
     /** Cape under the mouse, or the one you wear. */
     private String capeNow;
-    private boolean presetsOpen, typing, naming;
+    private boolean presetsOpen, adding, browsing, looking, typing, naming;
+    private List<Downloads.Found> found;
+    private int addFirst, addTab;
+    // Modrinth page
+    private final List<Modrinth.Pack> online = new ArrayList<>();
+    private boolean asking, anyVersion, loading, failed;
+    private String query = "";
+    private int total = -1, asked;
+    private long typedAt;
+    private java.util.Set<String> inFolder = java.util.Set.of();
+    private static final String[][] SITES = {
+        {"PacksMC", "PvP packs, overlays and edits", "https://packsmc.com/explore"},
+        {"Planet Minecraft", "Huge list of packs of every kind", "https://www.planetminecraft.com/texture-packs/"},
+        {"CurseForge", "Big packs and well known names", "https://www.curseforge.com/minecraft/search?class=texture-packs"},
+        {"Modrinth", "The same packs as on the first page here", "https://modrinth.com/resourcepacks"}};
     private String search = "", presetName = "", toast = "", hoverNow, hoverBefore;
     private long toastUntil;
     private double scroll, target;
@@ -124,6 +138,7 @@ public final class VaultScreen extends Screen {
         Glass.panel(g, 134, 40, W - 158 - 134, H - 34 - 40, alpha(panel, 150));
         if (cosmetics) cosmeticsPage(); else if (extras) extrasPage(); else if (tab == Collection.OTHER) others(); else grid();
         if (presetsOpen) presets();
+        if (adding) addWindow();
         if (zoomed != null) zoom();
         if (now < toastUntil) {
             int w = width(toast) + 24;
@@ -163,7 +178,7 @@ public final class VaultScreen extends Screen {
     private void hit(int x, int y, int w, int h, String sound, Runnable l) { hits.add(new Hit(x, y, w, h, sound, l, null)); }
     /** Like over, for things that can be clicked. */
     private boolean hover(String id, int x, int y, int w, int h) { spots.put(id, new int[]{x + w / 2, y + h / 2}); boolean o = over(x, y, w, h); if (o) hoverNow = id; return o; }
-    private boolean over(int x, int y, int w, int h) { return mx >= x && my >= y && mx < x + w && my < y + h && !(presetsOpen && !modal) && !(zoomed != null && !modal); }
+    private boolean over(int x, int y, int w, int h) { return mx >= x && my >= y && mx < x + w && my < y + h && !((presetsOpen || adding) && !modal) && !(zoomed != null && !modal); }
     private boolean modal;
     private void text(String s, int x, int y, int c) { g.drawString(font, Glass.text(s), x, y, c, false); }
     private void strong(String s, int x, int y, int c) { g.drawString(font, Glass.strong(s), x, y, c, false); }
@@ -297,8 +312,7 @@ public final class VaultScreen extends Screen {
     private void footer() {
         int y = H - 28, x = 9;
         Glass.panel(g, 6, y, W - 12, 22, alpha(panel, 150));
-        x += button("PacksMC", x, y + 3, false, () -> { Util.getPlatform().openUri("https://packsmc.com/explore"); toast("Download packs there, then drag the .zip onto this screen"); }) + 4;
-        x += button("Add packs", x, y + 3, false, () -> { Util.getPlatform().openPath(Library.resourcePacks()); toast("Put pack .zip files in this folder, or drop them on this screen"); }) + 4;
+        x += button("Add packs", x, y + 3, true, () -> openAdding(0)) + 4;
         x += button("Presets", x, y + 3, false, () -> { presetsOpen = true; naming = false; }) + 4;
         x += button("Random", x, y + 3, false, this::random) + 4;
         x += button("Reset", x, y + 3, false, () -> { Config.get().selected.clear(); Sky.select(null); Config.get().save(); inspected = null; toast("Everything back to vanilla"); }) + 4;
@@ -660,6 +674,164 @@ public final class VaultScreen extends Screen {
         modal = false;
     }
 
+    private void openAdding(int page) {
+        adding = true; presetsOpen = naming = asking = false; found = null;
+        showAdd(page);
+        look();
+        if (online.isEmpty()) searchOnline(true);
+    }
+    private void showAdd(int page) { addTab = page; addFirst = 0; asking = false; }
+
+    /** Looks for packs in Downloads without holding up the game. */
+    private void look() {
+        if (looking) return;
+        looking = true;
+        CompletableFuture.supplyAsync(() -> { inFolder = Downloads.names(); return Downloads.scan(); }).whenCompleteAsync((l, e) -> { looking = false; found = l != null ? l : List.of(); }, minecraft);
+    }
+
+    /** Asks Modrinth for a new list, or for the next part of the one that is shown. */
+    private void searchOnline(boolean fresh) {
+        if (fresh) { online.clear(); total = -1; addFirst = 0; }
+        loading = true; failed = false;
+        int n = ++asked, from = online.size();
+        String q = query.trim();
+        boolean any = anyVersion;
+        CompletableFuture.supplyAsync(() -> {
+            try { return Modrinth.search(q, any, from); }
+            catch (Exception e) { throw new java.util.concurrent.CompletionException(e); }
+        }).whenCompleteAsync((p, e) -> {
+            if (n != asked) return; // something else was searched since
+            loading = false;
+            if (e != null) { failed = true; StyleVault.LOG.warn("Modrinth search failed: {}", e.toString()); return; }
+            for (Modrinth.Pack k : p.packs()) if (online.stream().noneMatch(o -> o.id().equals(k.id()))) online.add(k);
+            total = p.packs().isEmpty() ? online.size() : p.total();
+        }, minecraft);
+    }
+
+    private void addWindow() {
+        modal = true;
+        hits.clear();
+        hoverNow = null;
+        g.nextStratum();
+        g.fill(0, 0, W, H, 0x90000000);
+        int w = 380, h = H - 56, x = (W - w) / 2, y = 26;
+        hit(0, 0, W, H, "tab", () -> { adding = asking = false; });
+        Glass.panel(g, x, y, w, h, alpha(Img.lerp(panel, accent, .1), 246));
+        hit(x, y, w, h, null, () -> asking = false);
+        strong("Add packs", x + 12, y + 12, TEXT);
+        String[] names = {"Modrinth", "My downloads", "Other sites"};
+        int cw = choiceWidth(18, names);
+        choice("add", x + w - 10 - cw, y + 8, cw, addTab, names, this::showAdd);
+        int top = y + 32, bottom = y + h - 10;
+        if (addTab == 0) modrinthPage(x, top, w, bottom); else if (addTab == 1) downloadsPage(x, top, w, bottom); else sitesPage(x, top, w);
+        modal = false;
+    }
+
+    private void listBar(int x, int y, int h, int rows, int size) {
+        if (size <= rows) return;
+        int bh = Math.max(12, h * rows / size);
+        Glass.fill(g, x, y + (h - bh) * addFirst / (size - rows), 2, bh, 1, alpha(accent, 200));
+    }
+
+    private static String amount(long n) { return n >= 1_000_000 ? String.format(Locale.ROOT, "%.1fM", n / 1e6) : n >= 1000 ? n / 1000 + "K" : "" + n; }
+
+    private void modrinthPage(int x, int y, int w, int bottom) {
+        String[] v = {Modrinth.game(), "Any version"};
+        int cw = choiceWidth(14, v);
+        field(query, asking, "Search Modrinth", x + 10, y, w - 25 - cw, () -> asking = true);
+        choice("ver", x + w - 10 - cw, y, cw, anyVersion ? 1 : 0, v, i -> { if (anyVersion != (i == 1)) { anyVersion = i == 1; searchOnline(true); } });
+        if (typedAt > 0 && Util.getMillis() - typedAt > 400) { typedAt = 0; searchOnline(true); }
+        y += 23;
+        int step = 30, rows = Math.max(1, (bottom - y) / step);
+        addFirst = Math.max(0, Math.min(addFirst, online.size() - rows));
+        if (online.isEmpty()) {
+            wrap(failed ? "Can't reach Modrinth right now. Check your internet and try again." : loading || total < 0 ? "Looking for packs..." : "Nothing found. Try another word or Any version.", x + 12, y + 8, w - 24, FAINT);
+            if (failed) button("Try again", x + 12, y + 24, true, () -> searchOnline(true));
+            return;
+        }
+        if (!loading && !failed && online.size() < total && addFirst + rows > online.size() - 6) searchOnline(false);
+        for (int i = addFirst; i < Math.min(online.size(), addFirst + rows); i++, y += step) {
+            Modrinth.Pack p = online.get(i);
+            boolean o = hover("m:" + p.id(), x + 8, y, w - 20, 28);
+            if (o) Glass.fill(g, x + 8, y, w - 20, 28, 7, 0x14FFFFFF);
+            hit(x + 8, y, w - 20, 28, "click", () -> Util.getPlatform().openUri("https://modrinth.com/resourcepack/" + p.id()));
+            Glass.fill(g, x + 12, y + 3, 22, 22, 4, alpha(Img.lerp(p.color(), 0xFF000000, .35), 255));
+            centered(p.title().substring(0, 1).toUpperCase(Locale.ROOT), x + 23, y + 10, TEXT);
+            if (p.icon() != null) image(Thumbs.load("modrinth:" + p.icon(), () -> Modrinth.icon(p)), x + 12, y + 3, 22, 22);
+            text(fit(p.title(), w - 130), x + 41, y + 4, TEXT);
+            text(fit("by " + p.author() + ", " + amount(p.downloads()) + " downloads", w - 130), x + 41, y + 15, FAINT);
+            Integer at = Modrinth.RUNNING.get(p.id());
+            String file = Config.get().modrinth.get(p.id());
+            int right = x + w - 18;
+            if (at != null) text(at + "%", right - width(at + "%"), y + 10, accent);
+            else if (file != null && inFolder.contains(file)) text("Added", right - width("Added"), y + 10, 0xFF5FD39A);
+            else { row = p.id(); button("Add", right - width("Add") - 16, y + 6, true, () -> install(p)); row = ""; }
+        }
+        listBar(x + w - 6, bottom - rows * step, rows * step - 4, rows, online.size());
+    }
+
+    private void install(Modrinth.Pack p) {
+        boolean any = anyVersion;
+        CompletableFuture.supplyAsync(() -> {
+            try { return Modrinth.install(p, any); }
+            catch (Exception e) { throw new java.util.concurrent.CompletionException(e); }
+        }).whenCompleteAsync((r, e) -> {
+            if (e != null) { StyleVault.LOG.warn("Could not get {}: {}", p.title(), e.toString()); toast("Couldn't download " + fit(p.title(), 160)); }
+            else if (r.added() > 0) { folderLoaded = null; rescan("Added " + fit(p.title(), 200)); }
+            else toast(r.bad() > 0 ? "That file isn't a texture pack" : "You already have that pack");
+            look();
+        }, minecraft);
+    }
+
+    private void downloadsPage(int x, int y, int w, int bottom) {
+        List<Downloads.Found> list = found == null ? List.of() : found;
+        text("Found in your Downloads folder", x + 12, y + 4, DIM);
+        List<Path> fresh = list.stream().filter(f -> !f.added()).map(Downloads.Found::path).toList();
+        if (fresh.size() > 1) { String all = "Add all " + fresh.size(); button(all, x + w - 26 - width(all), y, true, () -> add(fresh)); }
+        int yy = y + 22, rows = Math.max(1, (bottom - 38 - yy) / 21);
+        if (list.isEmpty()) wrap(found == null ? "Looking..." : "No packs there yet. Download one and it shows up here by itself.", x + 12, yy + 6, w - 24, FAINT);
+        addFirst = Math.max(0, Math.min(addFirst, list.size() - rows));
+        listBar(x + w - 6, yy, rows * 21 - 5, rows, list.size());
+        for (int i = addFirst; i < Math.min(list.size(), addFirst + rows); i++, yy += 21) {
+            Downloads.Found f = list.get(i);
+            String size = f.size() >= 1 << 20 ? (f.size() >> 20) + " MB" : Math.max(1, f.size() >> 10) + " KB";
+            text(fit(f.name(), w - 130), x + 12, yy + 4, f.added() ? DIM : TEXT);
+            text(size, x + w - 62 - width(size), yy + 4, FAINT);
+            row = f.path().getFileName().toString();
+            if (f.added()) text("Added", x + w - 18 - width("Added"), yy + 4, 0xFF5FD39A);
+            else button("Add", x + w - 34 - width("Add"), yy, true, () -> add(List.of(f.path())));
+            row = "";
+        }
+        int bx = x + 10;
+        bx += button("Pick files", bx, bottom - 32, false, this::browse) + 4;
+        button("Open pack folder", bx, bottom - 32, false, () -> Util.getPlatform().openPath(Library.resourcePacks()));
+        text("You can also drop packs onto this screen.", x + 12, bottom - 9, FAINT);
+    }
+
+    private void sitesPage(int x, int y, int w) {
+        wrap("These open in your browser. Download a pack there, come back, and it's waiting under My downloads.", x + 12, y + 3, w - 24, DIM);
+        y += 30;
+        for (String[] s : SITES) {
+            Glass.pane(g, x + 10, y, w - 20, 32, 8, 0x14FFFFFF, 30, 90);
+            text(s[0], x + 20, y + 7, TEXT);
+            text(s[1], x + 20, y + 18, FAINT);
+            row = s[0];
+            button("Open", x + w - 36 - width("Open"), y + 8, true, () -> { Util.getPlatform().openUri(s[2]); showAdd(1); });
+            row = "";
+            y += 37;
+        }
+    }
+
+    private void browse() {
+        if (browsing) return;
+        browsing = true;
+        CompletableFuture.supplyAsync(Downloads::browse).whenCompleteAsync((l, e) -> {
+            browsing = false;
+            if (e != null) { StyleVault.LOG.warn("File window failed: {}", e.toString()); toast("Couldn't open the file window. Drop the pack here instead"); }
+            else if (!l.isEmpty()) add(l);
+        }, minecraft);
+    }
+
     private void savePreset() {
         Config c = Config.get();
         String n = presetName.isBlank() ? "Preset " + (c.presets.size() + 1) : presetName.trim();
@@ -682,9 +854,9 @@ public final class VaultScreen extends Screen {
     }
 
     // ---- actions ----
-    private void rescan() {
-        toast("Reading packs...");
-        Library.scan().thenAcceptAsync(s -> { Thumbs.clear(); inspected = null; toast(s.count() + " styles from " + s.packs().size() + " packs"); }, minecraft);
+    private void rescan(String done) {
+        if (done == null) toast("Reading packs...");
+        Library.scan().thenAcceptAsync(s -> { Thumbs.clear(); inspected = null; toast(done != null ? done : s.count() + " styles from " + s.packs().size() + " packs"); }, minecraft);
     }
 
     private void random() {
@@ -707,30 +879,32 @@ public final class VaultScreen extends Screen {
 
     /** Picks up new packs by itself: rescans once the folders changed and then stayed the same for a second. */
     @Override public void tick() {
-        if (ticks++ % 20 != 0 || polling || lib == null) return;
+        if (ticks++ % 20 != 0) return;
+        if (adding) look();
+        if (polling || lib == null) return;
         polling = true;
         CompletableFuture.supplyAsync(Library::fingerprint).whenCompleteAsync((f, e) -> {
             polling = false;
             if (f == null) return;
             if (folderLoaded == null) folderLoaded = f;
-            else if (!f.equals(folderLoaded) && f.equals(folder)) { folderLoaded = f; rescan(); }
+            else if (!f.equals(folderLoaded) && f.equals(folder)) { folderLoaded = f; rescan(null); }
             folder = f;
         }, minecraft);
     }
 
-    @Override public void onFilesDrop(List<Path> files) {
-        toast("Adding packs...");
-        CompletableFuture.supplyAsync(() -> {
-            int n = 0;
-            for (Path p : files) try {
-                if (Files.isRegularFile(p) && p.toString().toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                    Path to = Library.resourcePacks().resolve(p.getFileName().toString());
-                    if (!Files.exists(to)) Files.copy(p, to); // never overwrite a pack you already have
-                    n++;
-                }
-            } catch (Exception e) { StyleVault.LOG.warn("Could not add {}: {}", p, e.toString()); }
-            return n;
-        }).thenAcceptAsync(n -> { if (n > 0) rescan(); else toast("Only .zip resource packs can be added"); }, minecraft);
+    @Override public void onFilesDrop(List<Path> files) { add(files); }
+
+    private void add(List<Path> files) {
+        toast(files.size() == 1 ? "Adding pack..." : "Adding packs...");
+        CompletableFuture.supplyAsync(() -> Downloads.add(files)).thenAcceptAsync(r -> {
+            if (r.added() > 0) {
+                folderLoaded = null; // this rescan covers the change
+                rescan((r.added() == 1 ? "Added 1 pack" : "Added " + r.added() + " packs") + (r.bad() > 0 ? ", skipped " + r.bad() + " that aren't packs" : ""));
+            }
+            else if (r.bad() > 0) toast(files.size() == 1 ? "That isn't a texture pack. Packs are .zip files" : "Those aren't texture packs. Packs are .zip files");
+            else toast(files.size() == 1 ? "You already have that pack" : "You already have those packs");
+            look();
+        }, minecraft);
     }
 
     @Override public void removed() { StyleVault.apply(); Thumbs.clear(); }
@@ -762,32 +936,36 @@ public final class VaultScreen extends Screen {
     @Override public boolean mouseReleased(MouseButtonEvent e) { dragging = null; return super.mouseReleased(e); }
 
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (zoomed == null && !presetsOpen) target -= dy * 34;
+        if (adding) addFirst -= (int) Math.signum(dy) * (addTab == 0 ? 2 : 1);
+        else if (zoomed == null && !presetsOpen) target -= dy * 34;
         return true;
     }
 
     @Override public boolean keyPressed(KeyEvent e) {
-        boolean field = typing || naming;
+        boolean field = typing || naming || asking;
         if (e.key() == GLFW.GLFW_KEY_ESCAPE) {
             if (zoomed != null) { zoomed = null; return true; }
+            if (adding) { adding = asking = false; return true; }
             if (presetsOpen) { presetsOpen = naming = false; return true; }
             if (typing) { typing = false; search = ""; return true; }
             if (open != null && !extras && !cosmetics) { back(); return true; }
         }
         if (field && e.key() == GLFW.GLFW_KEY_BACKSPACE) {
             if (typing && !search.isEmpty()) search = search.substring(0, search.length() - 1);
+            if (asking && !query.isEmpty()) { query = query.substring(0, query.length() - 1); typedAt = Util.getMillis(); }
             if (naming && !presetName.isEmpty()) presetName = presetName.substring(0, presetName.length() - 1);
             return true;
         }
-        if (field && e.key() == GLFW.GLFW_KEY_ENTER) { if (naming) savePreset(); typing = false; return true; }
+        if (field && e.key() == GLFW.GLFW_KEY_ENTER) { if (naming) savePreset(); if (asking) typedAt = 1; typing = asking = false; return true; }
         if (!field && StyleVault.key.matches(e)) { onClose(); return true; }
         return super.keyPressed(e);
     }
 
     @Override public boolean charTyped(CharacterEvent e) {
-        if (!typing && !naming || !e.isAllowedChatCharacter()) return false;
+        if (!typing && !naming && !asking || !e.isAllowedChatCharacter()) return false;
         String s = new String(Character.toChars(e.codepoint()));
         if (typing && search.length() < 40) { search += s; scroll = target = 0; }
+        if (asking && query.length() < 40) { query += s; typedAt = Util.getMillis(); }
         if (naming && presetName.length() < 24) presetName += s;
         return true;
     }
@@ -798,6 +976,9 @@ public final class VaultScreen extends Screen {
         int[] p = spots.entrySet().stream().filter(e -> e.getKey().startsWith(id)).skip(n).findFirst().orElseThrow(() -> new AssertionError(id + " is not on screen: " + spots.keySet())).getValue();
         return new int[]{(int) (p[0] * unit), (int) (p[1] * unit)};
     }
+    boolean has(String id) { return spots.containsKey(id); }
+    /** First button like this that belongs to a list row. */
+    String first(String id) { return spots.keySet().stream().filter(k -> k.startsWith(id) && k.length() == id.length() + 8).findFirst().orElse(""); }
     void openPresets() { presetsOpen = true; }
     void zoomInto(Style s) { zoomed = s; }
     void showThemes(boolean on) { themes = on; }

@@ -28,6 +28,8 @@ public final class Config {
     public Map<String, String> selected = new LinkedHashMap<>();
     public Set<String> favorites = new LinkedHashSet<>();
     public Map<String, Map<String, String>> presets = new LinkedHashMap<>();
+    /** Modrinth project to the file it was saved as. */
+    public Map<String, String> modrinth = new LinkedHashMap<>();
     public int theme = 0;
     public boolean sounds = true;
     public boolean clearBackground, rotateSky, dimSky;
@@ -52,6 +54,7 @@ public final class Config {
             if (instance == null) instance = new Config();
             if (instance.selected == null) instance.selected = new LinkedHashMap<>();
             if (instance.favorites == null) instance.favorites = new LinkedHashSet<>();
+            if (instance.modrinth == null) instance.modrinth = new LinkedHashMap<>();
             if (instance.presets == null) instance.presets = new LinkedHashMap<>();
             // styles that shipped with 1.0.0 are gone
             instance.selected.values().removeIf(v -> v.startsWith("gen:"));

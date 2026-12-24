@@ -126,6 +126,7 @@ public class VaultTest implements FabricClientGameTest {
             { Path rp = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("resourcepacks"); Files.copy(rp.resolve("Old_1.8_PvP.zip"), rp.resolve("Late Download.zip")); };
             for (int i = 0; i < 90; i++) { Thread.sleep(20); c.waitTick(); }
             c.runOnClient(m -> check(Library.now().packs().size() == 4, "new zip detected on its own"));
+            addPacks(c);
             for (Collection k : new Collection[]{Collection.TOOLS, Collection.HUD, Collection.SKY}) page(c, "03-" + k.name().toLowerCase(), s -> s.show(k));
             c.runOnClient(m -> {
                 StyleVault.choose(Slot.CRYSTAL, find(Slot.CRYSTAL, "Tinted Full"));
@@ -213,6 +214,74 @@ public class VaultTest implements FabricClientGameTest {
         c.waitTick();
     }
     private static void click(net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext c, String id) { click(c, id, 0, 0); }
+
+    private static void settle(ClientGameTestContext c, int n) throws Exception { for (int i = 0; i < n; i++) { Thread.sleep(20); c.waitTick(); } }
+
+    /** Add packs window: finds packs in Downloads, adds them with a click, and can't be fooled by other zips. */
+    private static void addPacks(ClientGameTestContext c) throws Exception {
+        Path rp = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("resourcepacks"), dl = Files.createTempDirectory("downloads"), old = Downloads.dir;
+        Path one = dl.resolve("From Browser.zip"), two = dl.resolve("Second Pack.zip");
+        Files.copy(rp.resolve("Old_1.8_PvP.zip"), one);
+        try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(dl.resolve("homework.zip")))) { put(z, "essay.txt", s("hi")); }
+        Files.write(dl.resolve("half.zip"), s("not a zip"));
+        Downloads.dir = dl;
+        click(c, "b:Add packs");
+        try { online(c, rp); } catch (AssertionError e) { throw e; }
+        click(c, "l:Other sites");
+        c.takeScreenshot("w8-sites");
+        click(c, "l:My downloads");
+        settle(c, 40);
+        check(scanned().size() == 1, "only real packs are found in Downloads");
+        Files.copy(rp.resolve("Tinted Full.zip"), two);
+        settle(c, 70);
+        c.takeScreenshot("w3-add");
+        click(c, "b:AddFrom Browser.zip");
+        settle(c, 90);
+        c.runOnClient(m -> check(Library.now().packs().size() == 5 && Files.exists(rp.resolve("From Browser.zip")), "one click adds a pack, got " + Library.now().packs().size()));
+        check(scanned().stream().filter(f -> f.path().equals(one)).allMatch(Downloads.Found::added), "an added pack is marked");
+        c.takeScreenshot("w4-added");
+        click(c, "b:AddSecond Pack.zip");   // turned up while the window was open
+        settle(c, 90);
+        c.runOnClient(m -> check(Library.now().packs().size() == 6, "a pack that arrives later can be added too"));
+        check(added(java.util.List.of(one)).had() == 1 && added(java.util.List.of(dl.resolve("homework.zip"))).bad() == 1, "doubles and other zips are refused");
+        Files.copy(rp.resolve("Tinted Full.zip"), one, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        check(added(java.util.List.of(one)).added() == 1 && Files.exists(rp.resolve("From Browser (2).zip")), "same name but another pack is kept next to the first");
+        Path fo = dl.resolve("Folder Pack"); Files.createDirectories(fo.resolve("assets/minecraft/textures/item")); Files.writeString(fo.resolve("pack.mcmeta"), "{}");
+        check(added(java.util.List.of(fo)).added() == 1 && Files.exists(rp.resolve("Folder Pack/pack.mcmeta")), "a folder can be added");
+        try (var l = Files.list(rp)) { check(l.noneMatch(f -> f.toString().endsWith(".part")), "no half copied files are left"); }
+        click(c, "p:");
+        for (String n : new String[]{"From Browser.zip", "From Browser (2).zip", "Second Pack.zip"}) Files.delete(rp.resolve(n));
+        org.apache.commons.io.FileUtils.deleteDirectory(rp.resolve("Folder Pack").toFile());
+        Downloads.dir = old;
+        settle(c, 160);
+        c.runOnClient(m -> check(Library.now().packs().size() == 4, "removed packs disappear"));
+    }
+
+    /** Real search and one real download from Modrinth. */
+    private static void online(ClientGameTestContext c, Path rp) throws Exception {
+        settle(c, 200);
+        c.takeScreenshot("w5-modrinth");
+        click(c, "f:Search Modrinth");
+        c.getInput().typeChars("pvp swords");
+        settle(c, 250);
+        c.takeScreenshot("w6-search");
+        String key = c.computeOnClient(m -> ((VaultScreen) m.screen).first("b:Add"));
+        check(key.length() == 13, "Modrinth search shows packs with an Add button, got " + key);
+        click(c, key);
+        for (int i = 0; i < 40 && !c.computeOnClient(m -> Config.get().modrinth.containsKey(key.substring(5))); i++) settle(c, 10);
+        settle(c, 80);
+        c.takeScreenshot("w7-got");
+        String f = c.computeOnClient(m -> Config.get().modrinth.get(key.substring(5)));
+        check(f != null && Files.exists(rp.resolve(f)), "a Modrinth pack downloads and lands in the pack folder: " + f);
+        c.runOnClient(m -> check(Library.now().packs().size() == 5, "and its textures are loaded, packs: " + Library.now().packs().size()));
+        c.runOnClient(m -> check(!((VaultScreen) m.screen).has(key), "its button turns into Added"));
+        check(Modrinth.safe("../../a:b.zip").equals("a_b.zip"), "file names can't leave the folder");
+        Files.delete(rp.resolve(f));
+        settle(c, 160);
+    }
+
+    private static java.util.List<Downloads.Found> scanned() { return java.util.concurrent.CompletableFuture.supplyAsync(Downloads::scan).join(); }
+    private static Downloads.Result added(java.util.List<Path> l) { return java.util.concurrent.CompletableFuture.supplyAsync(() -> Downloads.add(l)).join(); }
 
     /** Goes through the new pages with the mouse only. */
     private static void walk(net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext c) {
