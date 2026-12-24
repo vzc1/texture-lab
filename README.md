@@ -4,6 +4,8 @@ Pick single textures from different resource packs without leaving the game. Swo
 
 Right Shift opens the menu. You can change the key in Controls.
 
+Website: https://vzc1.github.io/texture-lab/
+
 ## Download
 **[Download Texture Lab 1.11.2 (beta)](https://github.com/vzc1/texture-lab/raw/main/download/texturelab-mc1.21.11-1.11.2.jar)**
 
