@@ -70,8 +70,7 @@ public final class VaultScreen extends Screen {
     private java.util.Set<String> inFolder = java.util.Set.of();
     private static final String[][] SITES = {
         {"PacksMC", "PvP packs, overlays and edits", "https://packsmc.com/explore"},
-        {"CurseForge", "Their PvP packs", "https://www.curseforge.com/minecraft/search?class=texture-packs&search=pvp"},
-        {"Modrinth", "Their PvP packs, with more pictures", "https://modrinth.com/resourcepacks?q=pvp"}};
+        {"PVPRP", "PvP packs, bedwars and FPS packs", "https://pvprp.com/pvp-texture-packs"}};
     private String search = "", presetName = "", toast = "", hoverNow, hoverBefore;
     private long toastUntil;
     private double scroll, target;
@@ -737,7 +736,7 @@ public final class VaultScreen extends Screen {
     private void modrinthPage(int x, int y, int w, int bottom) {
         String[] v = {Modrinth.game(), "Any version"};
         int cw = choiceWidth(14, v);
-        field(query, asking, "Search PvP packs", x + 10, y, w - 25 - cw, () -> asking = true);
+        field(query, asking, "Search Modrinth", x + 10, y, w - 25 - cw, () -> asking = true);
         choice("ver", x + w - 10 - cw, y, cw, anyVersion ? 1 : 0, v, i -> { if (anyVersion != (i == 1)) { anyVersion = i == 1; searchOnline(true); } });
         if (typedAt > 0 && Util.getMillis() - typedAt > 400) { typedAt = 0; searchOnline(true); }
         y += 23;

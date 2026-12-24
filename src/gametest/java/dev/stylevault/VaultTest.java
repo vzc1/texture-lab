@@ -261,8 +261,8 @@ public class VaultTest implements FabricClientGameTest {
     private static void online(ClientGameTestContext c, Path rp) throws Exception {
         settle(c, 200);
         c.takeScreenshot("w5-modrinth");
-        click(c, "f:Search PvP packs");
-        c.getInput().typeChars("swords");
+        click(c, "f:Search Modrinth");
+        c.getInput().typeChars("pvp swords");
         settle(c, 250);
         c.takeScreenshot("w6-search");
         String key = c.computeOnClient(m -> ((VaultScreen) m.screen).first("b:Add"));

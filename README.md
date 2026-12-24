@@ -5,13 +5,13 @@ Pick single textures from different resource packs without leaving the game. Swo
 Right Shift opens the menu. You can change the key in Controls.
 
 ## Download
-**[Download Texture Lab 1.11.1 (beta)](https://github.com/vzc1/texture-lab/raw/main/download/texturelab-mc1.21.11-1.11.1.jar)**
+**[Download Texture Lab 1.11.2 (beta)](https://github.com/vzc1/texture-lab/raw/main/download/texturelab-mc1.21.11-1.11.2.jar)**
 
 It's a beta: it hasn't been tried with Sodium, Iris or many real packs yet.
 
 ## Installing
 1. Install Fabric Loader for Minecraft 1.21.11.
-2. Put `texturelab-mc1.21.11-1.11.1.jar` and Fabric API in your `mods` folder.
+2. Put `texturelab-mc1.21.11-1.11.2.jar` and Fabric API in your `mods` folder.
 3. If you have an older Pack Lab or StyleVault jar in there, delete it.
 
 ## Using it
@@ -21,9 +21,9 @@ The common PvP stuff has its own page. Anything else a pack changes (planks, ore
 
 ## Adding packs
 Click Add packs in the menu.
-- **Modrinth:** search their PvP packs and click Add. The mod only contacts Modrinth when you open this window, and only downloads packs you pick.
+- **Modrinth:** search all their packs and click Add. The mod only contacts Modrinth when you open this window, and only downloads packs you pick.
 - **My downloads:** shows the packs in your Downloads folder, so you can add them with one click. You can also pick files yourself.
-- **Other sites:** opens PacksMC, CurseForge or Modrinth in your browser. Packs you download there show up under My downloads.
+- **Other sites:** opens the PvP pack sites PacksMC and PVPRP in your browser. Packs you download there show up under My downloads.
 
 You can also drop a .zip or a pack folder onto the menu.
 
@@ -38,4 +38,4 @@ The mod used to be called StyleVault, then Pack Lab. Its ID and config folder st
 The code, icon, menu art, sounds and redrawn capes were made with Claude, an AI assistant. The idea, the design choices and the feedback came from a person.
 
 ## License
-MIT, see `LICENSE`. The Inter font has its own license, in `src/main/resources/assets/stylevault/font/inter_license.txt`. Not affiliated with Mojang, Microsoft, Modrinth, CurseForge or PacksMC.
+MIT, see `LICENSE`. The Inter font has its own license, in `src/main/resources/assets/stylevault/font/inter_license.txt`. Not affiliated with Mojang, Microsoft, Modrinth, PacksMC or PVPRP.
