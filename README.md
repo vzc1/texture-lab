@@ -4,8 +4,15 @@ Pick single textures from different resource packs without leaving the game. Swo
 
 Right Shift opens the menu. You can change the key in Controls.
 
+## Download
+**[Download Texture Lab 1.10.0 (beta)](https://github.com/vzc1/texture-lab/raw/main/download/texturelab-mc1.21.11-1.10.0.jar)**
+
+It's a beta: it hasn't been tried with Sodium, Iris or many real packs yet.
+
 ## Installing
-Put `texturelab-mc1.21.11-1.10.0.jar` and Fabric API in your `mods` folder.
+1. Install Fabric Loader for Minecraft 1.21.11.
+2. Put `texturelab-mc1.21.11-1.10.0.jar` and Fabric API in your `mods` folder.
+3. If you have an older Pack Lab or StyleVault jar in there, delete it.
 
 ## Using it
 The mod comes with no textures of its own. It reads the packs in your `resourcepacks` folder and splits them up. You can also drop a .zip straight onto the menu.
@@ -16,7 +23,7 @@ PACKSMC opens packsmc.com in your browser. Nothing is downloaded for you.
 
 Capes, hats and auras are only visible to you. The official Minecraft capes are loaded from Mojang's skin server the first time you open the page, so that needs internet once. For your own capes, put 64x32 PNGs in `config/stylevault/capes`.
 
-The mod used to be called StyleVault, then Pack Lab. Its ID and config folder still use that name, so old settings keep working. Remove the old jar when you update.
+The mod used to be called StyleVault, then Pack Lab. Its ID and config folder still use that name, so old settings keep working.
 
 ## Building
 `gradle build`, the jar ends up in `build/libs`. `gradle runClientGameTest` starts the game and runs through the menu.
