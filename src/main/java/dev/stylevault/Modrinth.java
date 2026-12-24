@@ -59,9 +59,13 @@ final class Modrinth {
     private static String enc(String s) { return URLEncoder.encode(s, StandardCharsets.UTF_8); }
     private static String str(JsonObject o, String k) { return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : null; }
 
+    /** PvP packs only. */
     static Page search(String query, boolean anyVersion, int offset) throws IOException, InterruptedException {
-        String facets = "[[\"project_type:resourcepack\"]" + (anyVersion ? "" : ",[\"versions:" + game() + "\"]") + (query.isEmpty() ? ",[\"categories:combat\",\"categories:equipment\"]" : "") + "]"; // PvP and gear until something is searched
-        JsonObject o = json("search?limit=" + PAGE + "&offset=" + offset + "&query=" + enc(query) + "&facets=" + enc(facets)).getAsJsonObject();
+        String facets = "[[\"project_type:resourcepack\"]" + (anyVersion ? "" : ",[\"versions:" + game() + "\"]") + ",[\"categories:combat\"]]";
+        String pvp = query.toLowerCase(java.util.Locale.ROOT).contains("pvp") ? query : ("pvp " + query).trim();
+        JsonObject o = json("search?limit=" + PAGE + "&offset=" + offset + "&query=" + enc(pvp) + "&facets=" + enc(facets)).getAsJsonObject();
+        // a pack that never says PvP can still be found by its name
+        if (o.get("total_hits").getAsInt() == 0) o = json("search?limit=" + PAGE + "&offset=" + offset + "&query=" + enc(query) + "&facets=" + enc(facets)).getAsJsonObject();
         List<JsonObject> hits = new ArrayList<>();
         o.getAsJsonArray("hits").forEach(h -> hits.add(h.getAsJsonObject()));
         Map<String, String> icons = new HashMap<>();
