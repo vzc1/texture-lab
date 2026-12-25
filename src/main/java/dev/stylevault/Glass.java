@@ -18,7 +18,7 @@ final class Glass {
     private static int scale, texW, texH;
     private static Style regular = Style.EMPTY, bold = Style.EMPTY;
 
-    private static final class Smooth extends DynamicTexture {
+    static final class Smooth extends DynamicTexture {
         Smooth(String name, Img i) { super(() -> name, i.toNative()); sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR); }
     }
 

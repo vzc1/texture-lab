@@ -47,6 +47,17 @@ public final class Sky {
 
     public interface Painter { int color(double x, double y, double z); }
 
+    /** Some packs only draw clouds and leave the rest see-through: put daytime blue behind them. */
+    static Img solid(Img i) {
+        for (int p = 0; p < i.px.length; p++) {
+            int c = i.px[p], a = c >>> 24;
+            if (a == 255) continue;
+            int r = ((c >> 16 & 255) * a + 0x78 * (255 - a)) / 255, g = ((c >> 8 & 255) * a + 0xA7 * (255 - a)) / 255, b = ((c & 255) * a + 0xFF * (255 - a)) / 255;
+            i.px[p] = 0xFF000000 | r << 16 | g << 8 | b;
+        }
+        return i;
+    }
+
     public record Data(Img sheet, Matrix4f[] orient) {
         public static Data sheet(Img i) { return new Data(i, SHEET); }
 

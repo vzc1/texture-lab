@@ -73,7 +73,7 @@ public final class Thumbs {
         }, on).thenAcceptAsync(i -> {
             if (e != epoch) return;
             Identifier n = Identifier.fromNamespaceAndPath("stylevault", "thumb/" + counter++);
-            Minecraft.getInstance().getTextureManager().register(n, new DynamicTexture(() -> key, i.toNative()));
+            Minecraft.getInstance().getTextureManager().register(n, key.equals("logo") ? new Glass.Smooth(key, i) : new DynamicTexture(() -> key, i.toNative()));
             READY.put(key, n);
         }, Minecraft.getInstance());
         return null;

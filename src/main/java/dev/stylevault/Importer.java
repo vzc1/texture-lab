@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -335,6 +336,7 @@ public final class Importer implements AutoCloseable {
 
     private void skies(List<Style> out) {
         int n = 0;
+        Set<Integer> seen = new HashSet<>();
         // OptiFine / MCPatcher layout: one 3x2 sheet per layer
         for (String f : files.keySet()) {
             if (!f.matches("minecraft/(optifine|mcpatcher)/sky/world0/.*\\.png") && !f.matches("(fabricskyboxes|nuit|minecraft)/.*sky.*/.*\\.png")) continue;
@@ -342,7 +344,9 @@ public final class Importer implements AutoCloseable {
             Style.Bytes b = files.get(f);
             int[] size = size(b);
             if (size[0] < 96 || size[0] * 2 != size[1] * 3) continue;
-            sky(out, n++, face -> Sky.Data.sheet(Img.decode(b.get())));
+            // The number is part of the saved choice, so skipped sheets still count.
+            if (blank(f, b, size) || !seen.add(Arrays.hashCode(data(b)))) { n++; continue; }
+            sky(out, n++, face -> Sky.Data.sheet(Sky.solid(Img.decode(b.get()))));
         }
         // FabricSkyBoxes / Nuit: six separate faces
         for (String f : files.keySet()) {
@@ -367,8 +371,18 @@ public final class Importer implements AutoCloseable {
         }
     }
 
+    /** Packs keep star, sun glow and shooting star layers next to the real skies. Alone they are just black or white. */
+    private static boolean blank(String f, Style.Bytes b, int[] size) {
+        if (f.matches(".*(shootingstar|northstar|sunflare|starfield0?1?)[0-9]?(night)?\\.png") && data(b).length < size[0] * size[1] / 20) return true;
+        return size[0] >= 1024 && data(b).length < size[0] * size[1] / 30;
+    }
+
+    private static byte[] data(Style.Bytes b) { try { return b.get(); } catch (Exception e) { return new byte[0]; } }
+
     private void sky(List<Style> out, int n, Style.SkyMaker m) {
-        Style s = new Style("pack:" + path.getFileName() + ":SKY:" + n, n == 0 ? packName : packName + " #" + (n + 1), packName, Slot.SKY);
+        int k = 1;
+        for (Style o : out) if (o.slot == Slot.SKY) k++;
+        Style s = new Style("pack:" + path.getFileName() + ":SKY:" + n, k == 1 ? packName : packName + " #" + k, packName, Slot.SKY);
         s.sky = m;
         out.add(s);
     }

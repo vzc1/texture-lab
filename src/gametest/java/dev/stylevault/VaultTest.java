@@ -35,6 +35,8 @@ public class VaultTest implements FabricClientGameTest {
             int[] c = {0xFF603010, 0xFF1030A0, 0xFFE04040, 0xFF40E040, 0xFFE0E040, 0xFFE040E0};
             for (int i = 0; i < 6; i++) sky.rect(i % 3 * 128, i / 3 * 128, 128, 128, c[i]);
             put(z, a + "optifine/sky/world0/sky1.png", sky.encode());
+            put(z, a + "optifine/sky/world0/sky2.png", sky.encode()); // same picture again
+            put(z, a + "optifine/sky/world0/sky_shootingstar.png", new Img(1536, 1024).encode());
         }
         try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(d.resolve("Old_1.8_PvP.zip")))) {
             put(z, "pack.mcmeta", s("{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}"));
@@ -187,6 +189,8 @@ public class VaultTest implements FabricClientGameTest {
                 check(find(Slot.HOTBAR, "Old 1.8 PvP").image("gui/sprites/hud/hotbar").w == 364, "HD widgets.png sliced");
                 check(find(Slot.GAPS, "Old 1.8 PvP").image("item/golden_apple").get(1, 1) == 0xFFABCDEF, "old gapple renamed");
                 check(Sky.active(), "sky active");
+                check(Library.await().bySlot().get(Slot.SKY).stream().filter(q -> q.source.equals("Modern Test")).count() == 1, "blank and repeated sky layers skipped");
+                check(Sky.solid(new Img(1, 1)).get(0, 0) == 0xFF78A7FF, "see-through sky gets a blue back");
                 check(!StyleVault.dirty(), "selection applied");
                 check(pixel("minecraft:textures/block/oak_planks.png") == 0xFF123456, "picked planks are used by the game");
                 m.player.getInventory().setSelectedSlot(1);
