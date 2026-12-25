@@ -1,5 +1,0 @@
-{
-  "click": { "sounds": ["capecloset:click1", "capecloset:click2", "capecloset:click3"] },
-  "pick": { "sounds": ["capecloset:pick1", "capecloset:pick2"] },
-  "tab": { "sounds": ["capecloset:tab"] }
-}
