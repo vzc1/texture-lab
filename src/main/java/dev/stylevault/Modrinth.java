@@ -78,6 +78,31 @@ final class Modrinth {
         return new Page(out, o.get("total_hits").getAsInt());
     }
 
+    /** Good PvP packs to start with: project, maker, what it is good for. They download from their makers' own pages. */
+    static final String[][] PICKS = {
+        {"roQwWt6y", "KhayHank", "Swords, tools, armor, crystals"}, {"kYum4T1S", "CapTommy", "Pink sword and armor"}, {"r1IbSpu7", "CapTommy", "Black and red sword, armor, obsidian"},
+        {"hcM7Hdmg", "Renzskeleton", "Purple sword, armor, pearls"}, {"KraPDiLv", "Upwqrd", "Lavender anchor, sword, pickaxe"}, {"hs3gDSlS", "DracoWitDaBeam", "Crystals, glowstone, snow"},
+        {"c61ycFgR", "MR_POPCORN_9234", "Totem, obsidian, crystals"}, {"Dah9yFTO", "Scroutop", "Red crystals, blue armor"}, {"ZyP8Tf2u", "yxusuf05", "Everything in black and white"},
+        {"hk7hq7I5", "Suds", "Neon outline obsidian and anchor"}, {"tNa7YnOF", "Potatojr2", "Anchors, armor"}, {"6Az463GF", "Potatojr2", "Anchors"},
+        {"G1PZf4kK", "sixuii", "Clean crystals and GUI"}, {"sNXMFm93", "Falkeg_VN", "Glowstone, armor"}, {"hrXd9p7e", "O3kar", "Low fire, snow"},
+        {"bmXYfnCK", "xGomme", "Low fire"}, {"a62IoXHw", "Void__Q", "Very low fire"}, {"sXPrNn9A", "arox7y", "Purple fire"},
+        {"RXi11d74", "peaceful", "Skies: purple, sunset, clouds"}, {"Zrixe2pD", "PandaDEV", "Skies: blue, pink"}};
+
+    static List<Pack> picks() throws IOException, InterruptedException {
+        Map<String, JsonObject> got = new HashMap<>();
+        String ids = java.util.Arrays.stream(PICKS).map(p -> "\"" + p[0] + "\"").collect(Collectors.joining(",", "[", "]"));
+        for (JsonElement e : json("projects?ids=" + enc(ids)).getAsJsonArray()) got.put(str(e.getAsJsonObject(), "id"), e.getAsJsonObject());
+        List<Pack> out = new ArrayList<>();
+        for (String[] p : PICKS) {
+            JsonObject o = got.get(p[0]);
+            if (o == null) continue; // its maker took it down
+            String c = str(o, "color");
+            out.add(new Pack(p[0], str(o, "slug"), Importer.clean(str(o, "title")), p[1], o.get("downloads").getAsLong(), str(o, "raw_icon_url"), 0xFF000000 | (c == null ? 0x6A5ACD : Integer.parseInt(c))));
+        }
+        return out;
+    }
+    static String note(String id) { for (String[] p : PICKS) if (p[0].equals(id)) return p[2]; return ""; }
+
     /** 48 px picture; a transparent dot if there is none that can be read. */
     static Img icon(Pack p) {
         return ICONS.computeIfAbsent(p.icon, u -> {

@@ -63,6 +63,8 @@ public final class VaultScreen extends Screen {
     private int addFirst, addTab;
     // Modrinth page
     private final List<Modrinth.Pack> online = new ArrayList<>();
+    private List<Modrinth.Pack> picks = List.of();
+    private boolean picksFailed;
     private boolean asking, anyVersion, loading, failed;
     private String query = "";
     private int total = -1, asked;
@@ -677,8 +679,18 @@ public final class VaultScreen extends Screen {
         showAdd(page);
         look();
         if (online.isEmpty()) searchOnline(true);
+        if (picks.isEmpty()) loadPicks();
     }
     private void showAdd(int page) { addTab = page; addFirst = 0; asking = false; }
+
+    private void loadPicks() {
+        picksFailed = false;
+        CompletableFuture.supplyAsync(() -> {
+            try { return Modrinth.picks(); } catch (Exception e) { throw new java.util.concurrent.CompletionException(e); }
+        }).whenCompleteAsync((l, e) -> {
+            if (e != null) { picksFailed = true; StyleVault.LOG.warn("Picks failed: {}", e.toString()); } else picks = l;
+        }, minecraft);
+    }
 
     /** Looks for packs in Downloads without holding up the game. */
     private void look() {
@@ -717,11 +729,11 @@ public final class VaultScreen extends Screen {
         Glass.panel(g, x, y, w, h, alpha(Img.lerp(panel, accent, .1), 246));
         hit(x, y, w, h, null, () -> asking = false);
         strong("Add packs", x + 12, y + 12, TEXT);
-        String[] names = {"Modrinth", "My downloads", "Other sites"};
-        int cw = choiceWidth(18, names);
+        String[] names = {"Picks", "Modrinth", "My downloads", "Other sites"};
+        int cw = choiceWidth(14, names);
         choice("add", x + w - 10 - cw, y + 8, cw, addTab, names, this::showAdd);
         int top = y + 32, bottom = y + h - 10;
-        if (addTab == 0) modrinthPage(x, top, w, bottom); else if (addTab == 1) downloadsPage(x, top, w, bottom); else sitesPage(x, top, w);
+        if (addTab == 0) picksPage(x, top, w, bottom); else if (addTab == 1) modrinthPage(x, top, w, bottom); else if (addTab == 2) downloadsPage(x, top, w, bottom); else sitesPage(x, top, w);
         modal = false;
     }
 
@@ -748,8 +760,25 @@ public final class VaultScreen extends Screen {
             return;
         }
         if (!loading && !failed && online.size() < total && addFirst + rows > online.size() - 6) searchOnline(false);
-        for (int i = addFirst; i < Math.min(online.size(), addFirst + rows); i++, y += step) {
-            Modrinth.Pack p = online.get(i);
+        packRows(online, x, y, w, bottom, rows, step, false);
+    }
+
+    private void picksPage(int x, int y, int w, int bottom) {
+        text(fit("Good PvP packs to mix, from their makers on Modrinth", w - 24), x + 12, y + 1, DIM);
+        y += 16;
+        int step = 30, rows = Math.max(1, (bottom - y) / step);
+        if (picks.isEmpty()) {
+            wrap(picksFailed ? "Can't reach Modrinth right now. Check your internet and try again." : "Looking for packs...", x + 12, y + 8, w - 24, FAINT);
+            if (picksFailed) button("Try again", x + 12, y + 24, true, this::loadPicks);
+            return;
+        }
+        addFirst = Math.max(0, Math.min(addFirst, picks.size() - rows));
+        packRows(picks, x, y, w, bottom, rows, step, true);
+    }
+
+    private void packRows(List<Modrinth.Pack> list, int x, int y, int w, int bottom, int rows, int step, boolean pick) {
+        for (int i = addFirst; i < Math.min(list.size(), addFirst + rows); i++, y += step) {
+            Modrinth.Pack p = list.get(i);
             boolean o = hover("m:" + p.id(), x + 8, y, w - 20, 28);
             if (o) Glass.fill(g, x + 8, y, w - 20, 28, 7, 0x14FFFFFF);
             hit(x + 8, y, w - 20, 28, "click", () -> Util.getPlatform().openUri("https://modrinth.com/resourcepack/" + p.id()));
@@ -757,19 +786,18 @@ public final class VaultScreen extends Screen {
             centered(p.title().substring(0, 1).toUpperCase(Locale.ROOT), x + 23, y + 10, TEXT);
             if (p.icon() != null) image(Thumbs.load("modrinth:" + p.icon(), () -> Modrinth.icon(p)), x + 12, y + 3, 22, 22);
             text(fit(p.title(), w - 130), x + 41, y + 4, TEXT);
-            text(fit("by " + p.author() + ", " + amount(p.downloads()) + " downloads", w - 130), x + 41, y + 15, FAINT);
+            text(fit(pick ? Modrinth.note(p.id()) + ", by " + p.author() : "by " + p.author() + ", " + amount(p.downloads()) + " downloads", w - 110), x + 41, y + 15, FAINT);
             Integer at = Modrinth.RUNNING.get(p.id());
             String file = Config.get().modrinth.get(p.id());
             int right = x + w - 18;
             if (at != null) text(at + "%", right - width(at + "%"), y + 10, accent);
             else if (file != null && inFolder.contains(file)) text("Added", right - width("Added"), y + 10, 0xFF5FD39A);
-            else { row = p.id(); button("Add", right - width("Add") - 16, y + 6, true, () -> install(p)); row = ""; }
+            else { row = p.id(); button("Add", right - width("Add") - 16, y + 6, true, () -> install(p, pick || anyVersion)); row = ""; }
         }
-        listBar(x + w - 6, bottom - rows * step, rows * step - 4, rows, online.size());
+        listBar(x + w - 6, y - Math.min(rows, list.size()) * step, rows * step - 4, rows, list.size());
     }
 
-    private void install(Modrinth.Pack p) {
-        boolean any = anyVersion;
+    private void install(Modrinth.Pack p, boolean any) {
         CompletableFuture.supplyAsync(() -> {
             try { return Modrinth.install(p, any); }
             catch (Exception e) { throw new java.util.concurrent.CompletionException(e); }
@@ -814,7 +842,7 @@ public final class VaultScreen extends Screen {
             text(s[0], x + 20, y + 7, TEXT);
             text(s[1], x + 20, y + 18, FAINT);
             row = s[0];
-            button("Open", x + w - 36 - width("Open"), y + 8, true, () -> { Util.getPlatform().openUri(s[2]); showAdd(1); });
+            button("Open", x + w - 36 - width("Open"), y + 8, true, () -> { Util.getPlatform().openUri(s[2]); showAdd(2); });
             row = "";
             y += 37;
         }
@@ -934,7 +962,7 @@ public final class VaultScreen extends Screen {
     @Override public boolean mouseReleased(MouseButtonEvent e) { dragging = null; return super.mouseReleased(e); }
 
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (adding) addFirst -= (int) Math.signum(dy) * (addTab == 0 ? 2 : 1);
+        if (adding) addFirst -= (int) Math.signum(dy) * (addTab < 2 ? 2 : 1);
         else if (zoomed == null && !presetsOpen) target -= dy * 34;
         return true;
     }

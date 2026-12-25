@@ -264,7 +264,20 @@ public class VaultTest implements FabricClientGameTest {
     /** Real search and one real download from Modrinth. */
     private static void online(ClientGameTestContext c, Path rp) throws Exception {
         settle(c, 200);
-        c.takeScreenshot("w5-modrinth");
+        c.takeScreenshot("w5-picks");
+        java.util.List<Modrinth.Pack> pk = java.util.concurrent.CompletableFuture.supplyAsync(() -> { try { return Modrinth.picks(); } catch (Exception e) { throw new RuntimeException(e); } }).join();
+        check(pk.size() == Modrinth.PICKS.length, "every pick still exists: " + pk.size());
+        String pick = "b:Add" + pk.get(3).id();   // only made for an older version
+        click(c, pick);
+        for (int i = 0; i < 40 && !c.computeOnClient(m -> Config.get().modrinth.containsKey(pick.substring(5))); i++) settle(c, 10);
+        settle(c, 80);
+        String pf = c.computeOnClient(m -> Config.get().modrinth.get(pick.substring(5)));
+        check(pf != null && Files.exists(rp.resolve(pf)), "a pick downloads with one click: " + pf);
+        Files.delete(rp.resolve(pf));
+        settle(c, 160);
+        click(c, "l:Modrinth");
+        settle(c, 20);
+        c.takeScreenshot("w5b-modrinth");
         click(c, "f:Search Modrinth");
         c.getInput().typeChars("pvp swords");
         settle(c, 250);

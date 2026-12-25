@@ -7,13 +7,16 @@ Right Shift opens the menu. You can change the key in Controls.
 Website: https://vzc1.github.io/texture-lab/
 
 ## Download
-**[Download Texture Lab 1.11.3 (beta)](https://github.com/vzc1/texture-lab/raw/main/download/texturelab-mc1.21.11-1.11.3.jar)**
+**[Download Texture Lab 1.12.0 (beta)](https://github.com/vzc1/texture-lab/raw/main/download/texturelab-mc1.21.11-1.12.0.jar)**
 
 It's a beta: it hasn't been tried with Sodium, Iris or many real packs yet.
 
+
+**New to it?** Open **Add packs** and look at **Picks**: 20 PvP packs that are good for mixing, added with one click from their makers on Modrinth.
+
 ## Installing
 1. Install Fabric Loader for Minecraft 1.21.11.
-2. Put `texturelab-mc1.21.11-1.11.3.jar` and Fabric API in your `mods` folder.
+2. Put `texturelab-mc1.21.11-1.12.0.jar` and Fabric API in your `mods` folder.
 3. If you have an older Pack Lab or StyleVault jar in there, delete it.
 
 ## Using it
