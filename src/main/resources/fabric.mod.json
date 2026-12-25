@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "id": "stylevault",
+  "id": "capecloset",
   "version": "${version}",
-  "name": "Texture Lab",
-  "description": "Swap single textures between your resource packs without leaving the game. Right Shift opens the menu.",
+  "name": "Cape Closet",
+  "description": "Wear any cape. Right Shift opens the closet. Only you can see it.",
   "license": "MIT",
-  "icon": "assets/stylevault/icon.png",
+  "icon": "assets/capecloset/icon.png",
   "environment": "client",
-  "entrypoints": { "client": ["dev.stylevault.StyleVault"] },
-  "mixins": ["stylevault.mixins.json"],
+  "entrypoints": { "client": ["dev.capecloset.CapeCloset"] },
+  "mixins": ["capecloset.mixins.json"],
   "depends": { "fabricloader": ">=0.17.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
 }

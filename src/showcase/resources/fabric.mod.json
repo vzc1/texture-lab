@@ -1,1 +1,0 @@
-{"schemaVersion":1,"id":"stylevault-showcase","version":"1","environment":"client","entrypoints":{"client":["dev.stylevault.Showcase"]},"mixins":["showcase.mixins.json"],"depends":{"stylevault":"*"}}
